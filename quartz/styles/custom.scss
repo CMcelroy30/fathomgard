@@ -1,3 +1,110 @@
 @use "./variables.scss" as *;
 
-// put your custom CSS here!
+article a.world-map {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .45rem;
+  margin: 1.35rem 0;
+  padding: 1.8rem 1.35rem;
+  border-radius: .6rem;
+  background: linear-gradient(95deg, #071f29fa, #0a2831d9 45%, #0a283133),
+    url("./static/royal-current/assets/fathomgard.webp") center 51% / cover;
+  text-decoration: none;
+  color: #fff7e6;
+  strong { color: #ffe0a0; font: 600 1.45rem/1.2 Georgia, serif; }
+  .external-icon { display: none; }
+  span { max-width: 19rem; line-height: 1.45; text-shadow: 0 1px 3px #071f29; }
+  &:hover, &:focus-visible {
+    outline: 2px solid var(--secondary);
+    outline-offset: 3px;
+    strong { text-decoration: underline; }
+  }
+}
+
+@media (min-width: 850px) {
+  article img[alt~="wrap-right"] {
+    float: right;
+    max-width: 44%;
+    height: auto;
+    margin: .2rem 0 1rem 1.3rem;
+  }
+  article hr, article h2, article h3 { clear: both; }
+}
+
+@media (min-width: 850px) {
+  article img[alt~="wrap-left"] {
+    float: left;
+    max-width: 44%;
+    height: auto;
+    margin: .2rem 1.3rem 1rem 0;
+  }
+}
+
+// Fathomgard City-Ship grid. Keep native wiki links so Quartz can still index them.
+// The original transparent emblem sheet is displayed through eight CSS masks.
+$ship-grid: "article .el-h1:has(> #colossal-city-ships) + .el-p + .el-ul > ul";
+#{$ship-grid} {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .65rem;
+  padding: 0;
+  margin: 1.1rem 0 1.45rem;
+  list-style: none;
+  @media (max-width: 730px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  > li {
+    display: block;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    > .list-bullet { display: none; }
+    > a.internal {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: .4rem;
+      box-sizing: border-box;
+      height: 100%;
+      min-height: 8.4rem;
+      padding: .6rem .3rem;
+      border: 1px solid var(--lightgray);
+      border-radius: .55rem;
+      background: transparent;
+      color: var(--dark);
+      font-size: .91rem;
+      font-weight: 650;
+      text-align: center;
+      line-height: 1.2;
+      transition: background-color .15s ease, border-color .15s ease;
+      &:hover, &:focus-visible {
+        border-color: var(--secondary);
+        background: var(--highlight);
+        text-decoration: none;
+      }
+      &:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+      &::before {
+        content: "";
+        display: block;
+        flex: none;
+        width: 4.5rem;
+        max-width: 100%;
+        aspect-ratio: 1;
+        background-color: var(--darkgray);
+        mask-image: url("./city-ship-emblems.png");
+        mask-repeat: no-repeat;
+        mask-size: 400% 200%;
+        mask-position: var(--ship-col, 0%) var(--ship-row, 0%);
+      }
+      &[data-slug^="factions/ashvane-"] { --ship-col: 33.333333%; }
+      &[data-slug^="factions/mistwhale-"] { --ship-col: 66.666667%; }
+      &[data-slug^="factions/cravex-"] { --ship-col: 100%; }
+      &[data-slug^="factions/selachor-"] { --ship-row: 100%; }
+      &[data-slug^="factions/tidehaven-"] { --ship-col: 33.333333%; --ship-row: 100%; }
+      &[data-slug^="factions/leviathan-"] { --ship-col: 66.666667%; --ship-row: 100%; }
+      &[data-slug^="factions/the-gutter-"] { --ship-col: 100%; --ship-row: 100%; }
+    }
+  }
+}

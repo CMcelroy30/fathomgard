@@ -1,0 +1,4 @@
+![[Pasted image 20261202212224.png]]
+Dense clusters of floating vegetation in the [[Over Ocean]]. Small variation in the plant results in largeleaf-like pads drift along the ocean surface with long kelp like root clusters that can grow up to a mile long.  Kelp forests can be spread out in what is known as Drift Kelp Forests, or mega clusters miles wide known as Dense Kelp Forests. Many different creatures call Kelp Forests their home and feed off fruiting bodies that bloom on the large lily-pad like leaves on the surface.
+
+Navigating a ship through Kelp Forests vary based on density. Drift Kelp Forests provide little impairment to speed whereas Dense Kelp Forests can completely halt almost all sea faring vessels. Ventures to centers of mega clusters of Dense Kelp Forests can reveal floating communities of intelligent creatures surviving off their environment.
