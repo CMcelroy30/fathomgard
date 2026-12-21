@@ -36,7 +36,7 @@ jobs:
           for city in aetheron ashvane cravex leviathan mistwhale selachor the-gutter tidehaven; do
             test -s public/factions/"$city"-*.html
           done
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: public
 
@@ -51,4 +51,4 @@ jobs:
       url: ${{ steps.publish.outputs.page_url }}
     steps:
       - id: publish
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
