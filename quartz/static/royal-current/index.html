@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=needle2">
+  <link rel="stylesheet" href="atlas.css?v=ship3">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -18,7 +18,7 @@
   <script defer src="timeline.js?v=astral1"></script>
   <script defer src="chart.js?v=16k"></script>
   <script defer src="astral.js?v=astral1"></script>
-  <script defer src="atlas.js?v=needle2"></script>
+  <script defer src="atlas.js?v=ship3"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -179,24 +179,17 @@
         <label><input type="checkbox" id="showNames" checked>Ship names</label>
         <label><input type="checkbox" id="showPlaces" checked>Place names</label>
       </aside>
-      <article id="details" class="panel" hidden>
+      <article id="details" class="panel" aria-labelledby="shipName" hidden>
         <button class="close" aria-label="Dismiss ship details" id="closeCard"><svg><use href="#exit"/></svg></button>
         <div class="profile">
           <img id="banner" alt="">
-          <div><h2 id="shipName"></h2><p id="facts"></p></div>
+          <div>
+            <h2 id="shipName"></h2>
+            <div class="pace">Current speed <strong id="pace"></strong></div>
+            <div class="gauge" aria-hidden="true"><i></i></div>
+          </div>
         </div>
-        <div id="laps"></div>
-        <div id="detourNote" hidden>
-          <strong id="deviation"></strong>
-          <span id="detourDetail"></span>
-        </div>
-        <div class="pace"><span id="course"></span><strong id="pace"></strong></div>
-        <div class="gauge"><i></i></div>
-        <p id="reasons"></p>
-        <p id="catchInfo" class="help"></p>
-        <p id="reading" class="help"></p>
-        <p id="reach" class="near">Influence <strong></strong></p>
-        <p class="near">Nearest ship <strong id="neighbor"></strong></p>
+        <ul id="reasons" aria-label="Speed reductions"></ul>
         <a id="wiki" target="_blank" rel="noopener">Open wiki page <svg><use href="#link"/></svg></a>
       </article>
     </section>

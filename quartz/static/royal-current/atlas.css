@@ -141,7 +141,7 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
 #paths { opacity: .82; transition: opacity .16s }
 #paths path { stroke-width: 1.55; stroke: #ffe8aa; stroke-dasharray: 3.5 5.2 }
 #paths .direction { fill: #ffebaf; stroke: #163337a1; stroke-width: 1px; stroke-dasharray: none }
-#sea.selected #paths { opacity: .25 }
+#sea.following #paths { opacity: .25 }
 #sea.no-places #places, #sea.no-current #paths, #sea.no-names .tag { display: none }
 #highlight path { stroke-width: 3.1; stroke: var(--route) }
 #highlight .halo { stroke: var(--halo); stroke-width: 5.6; opacity: .75 }
@@ -149,9 +149,6 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
 #highlight .skipped { stroke-dasharray: 1 6; opacity: .65 }
 #highlight .diversion.halo { stroke: #16373a; stroke-width: 7px; opacity: .95 }
 #highlight .diversion.line { stroke: #ffda77; stroke-width: 4px }
-#detourNote { border-left: 3px solid #ffda77; padding-left: 9px; margin-top: 10px; font-size: 13px }
-#deviation { color: #ffda77; font-weight: 550 }
-#detourDetail { display: block; font-size: 12px; color: #bcd0ce; margin-top: 2px }
 #markers { position: absolute; inset: 0; pointer-events: none; z-index: 2 }
 .marker {
   position: absolute; top: 0; left: 0; width: 44px; height: 44px; pointer-events: auto;
@@ -207,20 +204,24 @@ h2 { font: 23px/1.2 var(--serif); letter-spacing: .02em }
 .entry::before { content: ""; width: 3px; height: 18px; background: var(--tint); border-radius: 2px }
 .entry:hover, .entry:focus-visible { background-color: #4c72742e }
 .entry small { margin-left: auto; font: 12px "Segoe UI",system-ui,sans-serif; color: var(--muted) }
-#details { width: min(305px,calc(100% - 24px)); padding: 16px 17px; right: auto; z-index: 5 }
+#details { width: min(280px,calc(100% - 24px)); padding: 14px 16px; right: auto; z-index: 5 }
 .close { position: absolute; right: 11px; top: 5px }
-.profile { display: flex; align-items: center; gap: 12px; padding-right: 8px }
-.profile img { width: 65px; height: 96px; object-fit: contain; filter: drop-shadow(0 2px 4px #0005) }
-.profile p, .near, #laps { color: #c4d6d5; font-size: 13px; line-height: 1.45 }
-.profile p { margin-top: 6px }
-#laps { border-top: 1px solid #dec6923d; margin: 13px 0 6px; padding-top: 10px; display: grid; gap: 5px }
-.lap, .near { display: flex; align-items: center; gap: 9px }
-.lap i { width: 25px; border-top: 3px solid var(--tint) }
-.lap.alt i { border-top-style: dashed }
-.lap span, .near strong { margin-left: auto; font-weight: 500; color: var(--cream) }
+.profile { display: flex; align-items: center; gap: 12px }
+.profile img { width: 44px; height: 66px; object-fit: contain; filter: drop-shadow(0 2px 4px #0005) }
+.profile > div { flex: 1 }
+.profile h2 { padding-right: 24px }
+.pace, #reasons li { display: flex; align-items: baseline; justify-content: space-between; gap: 6px }
+.pace { margin-top: 6px; font-size: 13px; color: #c4d6d5 }
+.pace strong, #reasons strong { font-variant-numeric: tabular-nums; white-space: nowrap }
+.pace strong { font-size: 16px; color: var(--cream) }
+.gauge { height: 3px; background: #425760; margin-top: 4px; border-radius: 3px }
+.gauge i { display: block; background: var(--tint); height: 100%; width: var(--pace); border-radius: inherit }
+#reasons { list-style: none; margin: 11px 0 0; padding: 9px 0 0; border-top: 1px solid #dec6923d; color: #d8e5df; font-size: 13px }
+#reasons li + li { margin-top: 4px }
+#reasons strong { color: #ffdb9c; font-weight: 500 }
 #wiki {
   display: flex; align-items: center; justify-content: center; gap: 8px;
-  margin-top: 14px; min-height: 38px; padding: 5px 10px;
+  margin-top: 12px; min-height: 40px; padding: 5px 10px;
   border: 1px solid var(--line); border-radius: 5px; background: #dcb97916;
   color: #f2d397; font-size: 14px; font-weight: 600; text-decoration: none;
 }
@@ -370,15 +371,9 @@ option { background: var(--deep) }
 #noteKey { border-top: 1px solid #b9d3d334; padding-top: 7px; margin-top: 9px; color: #e3cc96; white-space: pre-line }
 #credit { position: absolute; z-index: 2; bottom: var(--lower); left: var(--gutter); background: #061f2ad9; padding: 4px 8px; border-radius: 3px; font-size: 11px; color: #c0d3d8 }
 #credit a { color: #eed5a8; text-underline-offset: 2px }
-.pace { font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 10px }
-.pace strong { font-weight: 500; color: #f3ce87; font-variant-numeric: tabular-nums; white-space: nowrap }
-.gauge { height: 3px; background: #51676b; margin-block: 6px 7px }
-.gauge i { display: block; background: var(--brass); height: 100%; width: var(--pace) }
-#reasons { font-size: 13px; color: #ffdb9c; margin-bottom: 5px }
 #roster .help { border-top: 1px solid #ccb68147; margin-top: 6px; padding-top: 10px }
 .coin { position: relative }
 .marker.delayed .coin::after { content: ""; position: absolute; right: 0; bottom: 0; border: 2px solid #122e34; background: #ffd588; height: 7px; width: 7px; border-radius: 50% }
-#reading { margin: 3px 0 5px; color: #a8d5e4 }
 
 @media (max-width: 1060px) {
   nav button { padding: 0 8px; }
@@ -409,10 +404,9 @@ option { background: var(--deep) }
   #details { width: min(320px,calc(100% - 18px)); padding: 11px 14px }
   .profile img { height: 67px; width: 46px }
   .profile h2 { font-size: 21px }
-  .profile p { margin-top: 2px }
-  #laps { margin-top: 6px; padding-top: 6px; gap: 2px }
-  .tag, .near, #laps, .pace, #reasons { font-size: 12px }
-  #wiki { margin-top: 8px; min-height: 35px }
+  #reasons { margin-top: 7px; padding-top: 6px }
+  .tag, .pace, #reasons { font-size: 12px }
+  #wiki { margin-top: 8px; min-height: 44px }
   #credit { font-size: 10px; left: 5px; padding: 2px 5px }
   footer { padding-inline: 3px; gap: 21px; --knob: 32px }
   .steps button { width: clamp(23px,6.6vw,30px); height: 39px }
@@ -450,8 +444,8 @@ option { background: var(--deep) }
   .profile { gap: 7px }
   .profile img { height: 55px; width: 40px }
   .profile h2 { font-size: 18px }
-  .profile p, .near, #laps, .pace, #reasons { font-size: 12px }
-  #laps, .pace { padding-top: 3px; margin-top: 4px }
+  .pace, #reasons { font-size: 12px; margin-top: 4px }
+  #reasons { padding-top: 4px }
   #wiki { min-height: 32px; margin-top: 6px }
   .zoom button { width: 34px; height: 34px; min-height: 32px }
 }

@@ -3,14 +3,14 @@
 
   const clock = SailingTimeline.clock;
   const profiles = {
-    selachor: { glyph: 4, page: "selachor-(cn)", facts: "Naturalists living aboard an ancient jellyfish." },
-    ashvane: { glyph: 1, page: "ashvane-(ng)", facts: "A volcanic heart powers the city's great forges." },
-    "the-gutter": { glyph: 7, page: "the-gutter-(ne)", facts: "Four rival crime lords share the city. Its fleets supply the open-sea fish trade." },
-    leviathan: { glyph: 6, page: "leviathan-(lg)", facts: "The largest city-ship, known for trade and the Colosseum." },
-    tidehaven: { glyph: 5, page: "tidehaven-(nn)", facts: "Home to the Triad and the Low Lantern Bazaar." },
-    mistwhale: { glyph: 2, page: "mistwhale-(ln)", facts: "Marble temples and hanging gardens shelter monastic orders." },
-    cravix: { glyph: 3, page: "cravex-(le)", facts: "Noble houses practice necromancy in a city shrouded in fog." },
-    aetheron: { glyph: 0, page: "aetheron-(cg)", facts: "Arcane scholars and artificers gather at Wyrmtongue University." }
+    selachor: { glyph: 4, page: "selachor-(cn)" },
+    ashvane: { glyph: 1, page: "ashvane-(ng)" },
+    "the-gutter": { glyph: 7, page: "the-gutter-(ne)" },
+    leviathan: { glyph: 6, page: "leviathan-(lg)" },
+    tidehaven: { glyph: 5, page: "tidehaven-(nn)" },
+    mistwhale: { glyph: 2, page: "mistwhale-(ln)" },
+    cravix: { glyph: 3, page: "cravex-(le)" },
+    aetheron: { glyph: 0, page: "aetheron-(cg)" }
   };
   const byId = id => document.getElementById(id);
   const { width, height, edges, ships } = window.ROYAL_ROUTES;
@@ -48,13 +48,10 @@
   byId("layerPanel").addEventListener("change", changeLayers);
 
   // All laps reference this one set of measured, directed SVG paths.
-  const samples={};
-  for (const [key,d] of Object.entries(edges)) {
+  for (const d of Object.values(edges)) {
     const path = svg("path", {d});
     byId("paths").append(path);
     const length = path.getTotalLength();
-    const count=Math.ceil(length/24);
-    samples[key]=Array.from({length:count+1},(_,i)=>path.getPointAtLength(i*length/count));
     const arrows = Math.round(length / 155);
     for (let i=0; i<arrows; i++) {
       const distance = length * (i + .5) / arrows;
@@ -201,56 +198,38 @@
         highlight.append(svg("path", {d:edges[key], class:classes}));
       }
     }
-    const laps = byId("laps");
-    laps.replaceChildren();
-    for (const lap of [ship.pos.lap, ...ship.laps.filter(item => item !== ship.pos.lap)]) {
-      const row = document.createElement("div");
-      row.className = lap === ship.pos.lap ? "lap" : "lap alt";
-      row.append(document.createElement("i"), document.createTextNode(lap.name));
-      const status = document.createElement("span");
-      status.textContent = lap === ship.pos.lap ? "Current" : "Next";
-      row.append(status);
-      laps.append(row);
-    }
-    byId("detourNote").hidden=!diverted;
-    if (diverted) {
-      byId("deviation").textContent="Detour to give "+diverted.leader+" room";
-      const days=Math.floor(diverted.closeDays);
-      byId("detourDetail").textContent=days+" day"+(days===1 ? "" : "s")+" in close company. Gold shows the detour, dots show the usual route.";
-    }
   }
-  function updateNearest() {
-    const distance = ship => Math.hypot(selected.pos.x - ship.pos.x, selected.pos.y - ship.pos.y);
-    const others = ships.filter(ship => ship !== selected);
-    const closest = others.reduce((a,b) => distance(a) < distance(b) ? a : b);
-    byId("neighbor").textContent = closest.name;
+
+  function updateSpeed() {
     const p=selected.pos;
-    byId("course").textContent=p.zone.label;
-    byId("pace").textContent=percentage(p.rate)+" speed";
-    card.style.setProperty("--pace",percentage(p.rate));
-    const reasons=[];
-    let reading="";
-    if (p.zone.kind==="Calm") reasons.push("Calm water −"+percentage(1-p.zone.factor));
-    if (p.zone.kind==="Kelp") {
-      const loss=Math.round((1-p.zone.factor)*100);
-      reasons.push(loss ? "Drifting kelp −"+loss+"%" : "Kelp fringe");
+    const speed=percentage(p.rate);
+    byId("pace").textContent=speed;
+    card.style.setProperty("--pace",speed);
+
+    // Use the voyage's actual multipliers. Traffic and fishing act on the
+    // speed remaining after the previous effects, so losses don't add up.
+    const list=byId("reasons");
+    let count=0;
+    function reduction(label,factor) {
+      if (factor>=1) return;
+      let row=list.children[count++];
+      if (!row) {
+        row=document.createElement("li");
+        row.append(document.createElement("span"),document.createElement("strong"));
+        list.append(row);
+      }
+      const loss=Math.round((1-factor)*100);
+      const value=loss ? "−"+loss+"%" : "<1%";
+      if (row.firstChild.textContent!==label) row.firstChild.textContent=label;
+      if (row.lastChild.textContent!==value) row.lastChild.textContent=value;
     }
-    if (p.weather) {
-      const w=p.weather;
-      reasons.push(w.label+(w.name ? " "+w.name : "")+(w.factor===0 ? " · hove to" : " −"+percentage(1-w.factor)));
-      reading=w.name ? Math.round(w.knots)+" kt at storm center"
-        : "Pacific source · "+dateLabel(w.sourceDate)+" · "+Math.round(w.temp)+" °C · "+w.rain.toFixed(1)+" mm · "+Math.round(w.wind)+" km/h peak wind";
-    }
-    if (p.fishing) reasons.push("Fishing −35%");
-    if (p.buffered) reasons.push("Easing behind "+p.yieldTo);
-    else if (p.yieldTo) reasons.push("Yielding to "+p.yieldTo);
-    else if (p.following) reasons.push("Keeping clear of "+p.following);
-    byId("reasons").textContent=reasons.join(" · ");
-    byId("catchInfo").textContent=p.haul
-      ? p.haul.school.label+(p.haul.specialist ? " · Large offshore haul" : p.haul.large ? " · Lucky large haul" : "")
-      : "";
-    byId("reading").textContent=reading;
-    byId("reach").querySelector("strong").textContent=selected.radiusDays+" sailing days";
+    if (p.zone.kind==="Calm") reduction("Calm water",p.zone.factor);
+    if (p.zone.kind==="Kelp") reduction("Drifting kelp",p.zone.factor);
+    const weather=p.weather;
+    if (weather) reduction([weather.label,weather.name].filter(Boolean).join(" "),weather.factor);
+    if (p.fishing) reduction("Fishing",p.free/(weather?.factor ?? 1));
+    if (p.yieldTo) reduction((p.buffered ? "Easing behind " : "Yielding to ")+p.yieldTo,p.drive/p.free);
+    while (list.children.length>count) list.lastChild.remove();
   }
   function locateCard() {
     if (!selected) return;
@@ -290,24 +269,13 @@
       [sx-100-w,sy-h/2], [sx+100,sy-h/2], [sx-w-44,sy-30], [sx+44,sy-30],
       [sx-150-w,sy-h/2], [sx+150,sy-h/2], [sx-w-145,sy-30], [sx-w-145,sy-h+5]
     ];
-    const route=selected.pos.detour;
-    const focus=route ? [...route.edges,...route.skipped] : selected.pos.zone.kind ? [selected.pos.key] : [];
-    // Keep the highlighted lap in view, especially a detour or slow passage.
-    const corridor=new Set([...selected.pos.lap.edges,...focus]);
     const positions = options.map(([left,top]) => {
       const x = clamp(left,12,sea.clientWidth-w-12);
       const y = clamp(top,upper,Math.max(upper,lower-h));
       let cost = Math.hypot(x-left,y-top) + Math.hypot(x+w/2-sx,y+h/2-sy)*.1;
-      for (const key of corridor) {
-        const weight=focus.includes(key) ? 100 : 14;
-        for (const point of samples[key]) {
-          const px=view.left+point.x*view.scale, py=view.top+point.y*view.scaleY;
-          if (px>x-13 && px<x+w+13 && py>y-13 && py<y+h+13) cost+=weight;
-        }
-      }
       for (const ship of ships) {
         if (ship.sx>x-30 && ship.sx<x+w+30 && ship.sy>y-42 && ship.sy<y+h+30) {
-          cost += ship === selected ? 10000 : (selected.pos.yieldTo===ship.name || route?.leader===ship.name) ? 2000 : 500;
+          cost += ship === selected ? 10000 : (selected.pos.yieldTo===ship.name || selected.pos.detour?.leader===ship.name) ? 2000 : 500;
         }
       }
       for (const area of [showWeather.checked && selected.pos.weather,showFish.checked && selected.pos.haul?.school]) {
@@ -329,7 +297,7 @@
     selected = null;
     pinned = false;
     hoverPoint = null;
-    sea.classList.remove("selected","following");
+    sea.classList.remove("following");
     card.classList.remove("east");
     byId("highlight").replaceChildren();
     card.hidden = true;
@@ -352,22 +320,21 @@
     pinned = pin;
     selected = ship;
     hoverPoint = point;
-    sea.classList.add("selected");
     ship.node.classList.add("active");
     ship.node.setAttribute("aria-pressed",String(pin));
     styleShip(card, ship);
     byId("banner").src = "assets/flags/"+ship.id+".webp";
     byId("banner").alt = ship.name + " flag";
     byId("shipName").textContent = ship.name;
-    byId("facts").textContent = ship.facts;
     byId("wiki").href = shipPage(ship);
     byId("wiki").setAttribute("aria-label","Open wiki page for "+ship.name+" in a new tab");
     card.hidden = false;
     card.scrollTop = 0;
-    showRoute(ship);
-    updateNearest();
-    if (pin) follow();
-    else locateCard();
+    updateSpeed();
+    if (pin) {
+      showRoute(ship);
+      follow();
+    } else locateCard();
   }
   function closeMenus() {
     for (const [button, panel] of menus) {
@@ -474,8 +441,8 @@
     }
     if (focusMove) focusFrame=requestAnimationFrame(move);
   }
-  // Resolve crowded icons in screen space only. Their measured positions and
-  // nearest-neighbor distances always refer to the actual voyage.
+  // Resolve crowded icons in screen space only. The voyage still uses
+  // each ship's actual position.
   function placeMarkers() {
     const pinSize = ships[0].node.querySelector(".coin").offsetWidth;
     const minSpace = pinSize + 8;
@@ -789,10 +756,10 @@
         ship.node.classList.toggle("delayed",ship.pos.rate<.995);
       }
       if (prior?.lap !== ship.pos.lap || prior?.detour !== ship.pos.detour) {
-        if (selected === ship) showRoute(ship);
+        if (pinned && selected === ship) showRoute(ship);
       }
     }
-    if (selected) updateNearest();
+    if (selected) updateSpeed();
     if (pinned) {
       fit();
       return;
