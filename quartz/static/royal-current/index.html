@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=follow">
+  <link rel="stylesheet" href="atlas.css?v=16k">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -16,7 +16,8 @@
   <script defer src="conditions.js"></script>
   <script defer src="sea-view.js"></script>
   <script defer src="timeline.js?v=follow"></script>
-  <script defer src="atlas.js?v=manual-zoom"></script>
+  <script defer src="chart.js?v=16k"></script>
+  <script defer src="atlas.js?v=16k"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -59,7 +60,7 @@
       <h1><a href="../../" target="_blank" rel="noopener" title="Open the Fathomgard wiki" aria-label="Open the Fathomgard wiki in a new tab">Fathomgard</a></h1><span>World Map</span>
     </div>
     <nav aria-label="Map options">
-      <button id="current" aria-pressed="true" title="Toggle Royal Current" aria-label="Royal Current">
+      <button id="current" aria-pressed="false" title="Toggle Royal Current" aria-label="Royal Current">
         <svg><use href="#waves"/></svg><span>Royal Current</span>
       </button>
       <button id="conditions" aria-expanded="false" aria-controls="weatherPanel" title="Sailing conditions" aria-label="Sailing conditions">
@@ -75,11 +76,12 @@
     </nav>
   </header>
   <main>
-    <section id="sea" aria-label="Fathomgard sailing chart">
-      <canvas id="backdrop" width="288" height="173" aria-hidden="true"></canvas>
+    <section id="sea" class="no-current" aria-label="Fathomgard sailing chart">
+      <img id="backdrop" src="assets/sea-16k/world.webp" alt="" draggable="false">
       <p id="chartError" role="alert" hidden>The map image couldn’t load. Refresh to try again.</p>
       <div id="world">
-        <canvas id="chart" width="1150" height="691" aria-hidden="true"></canvas>
+        <img id="chart" src="assets/sea-16k/world.webp" alt="Fathomgard" draggable="false" fetchpriority="high">
+        <div id="tiles" aria-hidden="true"></div>
         <svg id="network" viewBox="0 0 1150 691" preserveAspectRatio="none" aria-hidden="true">
           <g id="weatherField"></g>
           <g id="places" text-anchor="middle">
@@ -88,9 +90,9 @@
             <text x="230" y="235">Verdant Straight</text>
             <text x="608" y="192">North Pass</text>
             <text x="610" y="464">South Pass</text>
-            <text x="146" y="489">Orbiting<tspan x="146" dy="17">Coral</tspan></text>
+            <text x="146" y="489">Orbiting<tspan x="146" dy="1.13em">Coral</tspan></text>
             <text x="454" y="610">The Fangs</text>
-            <text x="923" y="251">World<tspan x="923" dy="17">Needle</tspan></text>
+            <text x="923" y="251">World<tspan x="923" dy="1.13em">Needle</tspan></text>
             <text x="712" y="671">Ice Giant Teeth</text>
           </g>
           <g id="paths"></g>

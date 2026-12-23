@@ -58,12 +58,12 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
 #sea {
   isolation: isolate; touch-action: none; user-select: none; background: #244b55;
 }
-#backdrop { display: none }
-#sea.overview #backdrop {
-  display: block; position: absolute; inset: -30px; z-index: -1;
+#backdrop {
+  display: block; position: absolute; inset: -30px; z-index: -1; pointer-events: none;
   width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover;
-  filter: blur(24px) brightness(.56) saturate(.75);
+  filter: blur(35px) brightness(.44) saturate(.78);
 }
+#sea.filled #backdrop { display: none }
 #chartError { position: absolute; top: var(--upper); width: 100%; text-align: center; z-index: 2 }
 #sea::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -73,10 +73,11 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
 #sea.zoomed { cursor: grab }
 #sea.dragging { cursor: grabbing }
 #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none }
-#chart, #network { position: absolute; width: 100%; height: 100%; inset: 0 }
-#chart { filter: saturate(.93) contrast(1.08) brightness(.9) }
-#places { fill: #fffae5; font: italic 15px var(--serif); letter-spacing: 1.55px; paint-order: stroke; stroke: #14323db8; stroke-width: 2.5; stroke-linejoin: round; filter: drop-shadow(0 1px 2px #0a2537) }
-#places .major { font: 19px var(--serif); letter-spacing: 3px; text-transform: uppercase }
+#chart, #tiles, #network { position: absolute; width: 100%; height: 100%; inset: 0 }
+#tiles { overflow: hidden }
+#tiles img { position: absolute; display: block }
+#places { fill: #fffae5; font: italic var(--place-size,15px) var(--serif); letter-spacing: .1em; paint-order: stroke; stroke: #14323db8; stroke-width: .17em; stroke-linejoin: round }
+#places .major { font-style: normal; font-size: 1.27em; letter-spacing: .156em; text-transform: uppercase }
 #network path { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; fill: none }
 #paths { opacity: .82; transition: opacity .16s }
 #paths path { stroke-width: 1.55; stroke: #ffe8aa; stroke-dasharray: 3.5 5.2 }
@@ -363,6 +364,7 @@ option { background: var(--deep) }
   #today { font-size: 10px }
 }
 @media (max-width:640px) and (orientation:portrait) {
+  .zoom { top: var(--upper); transform: none }
   #details, #seaNote, #seaNote.west {
     left: 50%; translate: -50% 0; right: auto; top: auto; bottom: var(--lower);
   }

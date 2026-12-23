@@ -27,8 +27,7 @@
   };
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const mod = (value, divisor) => (value % divisor + divisor) % divisor;
-  const view = { zoom: 1, x: 0, y: 0, scale: 1, left: 0, top: 0 };
-  const chart = byId("chart");
+  const view = { zoom: 1, x: 0, y: 0, scale: 1, scaleY: 1, left: 0, top: 0 };
   let selected = null;
   let pinned = false;
   let previousView = null;
@@ -38,51 +37,6 @@
   let hoverPoint = null;
   let elapsed = 0;
   let upper=0, lower=0;
-  let overview=false;
-  // The circuit sheet repeats the same painting. Render unobstructed regions
-  // from those panels so the live paths can be switched off independently.
-  const sheet = new Image();
-  sheet.onload = () => {
-    const ctx = chart.getContext("2d");
-    function region(panel, left, top, right, bottom) {
-      const x = 28 + (panel % 2) * 1178;
-      const y = 190 + Math.floor(panel / 2) * 797;
-      ctx.drawImage(sheet, x + left, y + top, right-left, bottom-top, left, top, right-left, bottom-top);
-    }
-    region(1, 0, 0, 1150, 691);
-    region(6, 795, 0, 1150, 691);
-    region(6, 655, 470, 795, 691);
-    region(0, 420, 232, 795, 470);
-    region(0, 550, 460, 790, 510);
-    region(3, 415, 0, 797, 187);
-    region(1, 415, 185, 515, 234);
-    region(0, 420, 224, 515, 240);
-    region(0, 725, 185, 795, 222);
-    region(6, 760, 187, 798, 268);
-    region(0, 513, 225, 733, 261);
-    region(0, 513, 185, 728, 225);
-    // In the North Pass the eight tracings lie close together. Choose the
-    // panel where its line is farthest from the current sample row.
-    const passes = [
-      // Left and right map coordinates, seam heights, top and bottom panels.
-      [510,550,217,216,1,6], [550,590,216,211,1,6],
-      [590,650,211,210,1,2], [650,683,210,215,7,3],
-      [683,710,215,223,7,2], [710,730,223,231,1,2],
-      [730,748,231,235,1,0], [748,763,235,240,6,0]
-    ];
-    for (const [left,right,start,end,topPanel,bottomPanel] of passes) {
-      for (let x=left; x<right; x++) {
-        const split = Math.round(start + (end-start)*(x-left)/(right-left));
-        region(topPanel,x,187,x+1,split);
-        region(bottomPanel,x,split,x+1,266);
-      }
-    }
-    region(0,703,178,733,203);
-    const backdrop=byId("backdrop");
-    backdrop.getContext("2d").drawImage(chart,0,0,backdrop.width,backdrop.height);
-  };
-  sheet.onerror = () => { byId("chartError").hidden=false; };
-  sheet.src = "assets/circuits.webp";
   function changeLayers() {
     sea.classList.toggle("no-places", !byId("showPlaces").checked);
     sea.classList.toggle("no-names", !byId("showNames").checked);
@@ -290,7 +244,7 @@
       for (const key of corridor) {
         const weight=focus.includes(key) ? 100 : 14;
         for (const point of samples[key]) {
-          const px=view.left+point.x*view.scale, py=view.top+point.y*view.scale;
+          const px=view.left+point.x*view.scale, py=view.top+point.y*view.scaleY;
           if (px>x-13 && px<x+w+13 && py>y-13 && py<y+h+13) cost+=weight;
         }
       }
@@ -301,7 +255,7 @@
       }
       for (const area of [showWeather.checked && selected.pos.weather,showFish.checked && selected.pos.haul?.school]) {
         if (!area) continue;
-        const wx=view.left+area.x*view.scale, wy=view.top+area.y*view.scale;
+        const wx=view.left+area.x*view.scale, wy=view.top+area.y*view.scaleY;
         if (wx>x-25 && wx<x+w+25 && wy>y-25 && wy<y+h+25) cost+=2200;
       }
       return {x,y,cost};
@@ -325,11 +279,8 @@
     if (previousView) {
       finishMove();
       if (switching) return;
-      const {x,y,zoom,whole}=previousView;
-      Object.assign(view,{x,y,zoom});
-      overview=whole;
+      Object.assign(view,previousView);
       previousView=null;
-      updateFitLabel();
       fit();
     }
   }
@@ -449,10 +400,10 @@
   function follow() {
     // Switching directly between ships keeps the original free camera.
     if (!previousView) {
-      previousView={x:view.x,y:view.y,zoom:view.zoom,whole:overview};
+      previousView={x:view.x,y:view.y,zoom:view.zoom};
     }
     sea.classList.add("following");
-    if (!overview && !reduceMotion.matches) {
+    if (view.zoom>1 && !reduceMotion.matches) {
       focusMove={start:performance.now(),x:view.x,y:view.y};
     }
     fit();
@@ -489,7 +440,7 @@
     }
     for (const ship of ships) {
       ship.sx = view.left + ship.pos.x * view.scale;
-      ship.sy = view.top + ship.pos.y * view.scale;
+      ship.sy = view.top + ship.pos.y * view.scaleY;
       const {sx,sy}=ship;
       constrain(ship);
       ship.offscreen=ship.sx!==sx || ship.sy!==sy;
@@ -539,8 +490,8 @@
     for (const label of byId("places").children) {
       const box = label.getBBox();
       const left = view.left + box.x*view.scale;
-      const top = view.top + box.y*view.scale;
-      const right=left+box.width*view.scale, height=box.height*view.scale;
+      const top = view.top + box.y*view.scaleY;
+      const right=left+box.width*view.scale, height=box.height*view.scaleY;
       const shift=[0,-34,34].find(dy=>{
         const y=top+dy;
         if (y+height>lower || (y<upper && (left<logo.right || right>nav.left))) return false;
@@ -548,19 +499,22 @@
         return !ships.some(({sx,sy}) => sx>=left-40 && sx<=right+40 &&
             sy>=y-margin-20 && sy<=y+height+margin) &&
           !layers.symbols.some(p=>{
-            const sx=view.left+p.x*view.scale,sy=view.top+p.y*view.scale;
+            const sx=view.left+p.x*view.scale,sy=view.top+p.y*view.scaleY;
             return sx>=left-20 && sx<=right+20 && sy>=y-20 && sy<=y+height+20;
           });
       });
       label.style.opacity=shift===undefined ? 0 : 1;
-      if (shift) label.setAttribute("transform","translate(0 "+shift/view.scale+")");
+      if (shift) label.setAttribute("transform","translate(0 "+shift/view.scaleY+")");
       else label.removeAttribute("transform");
     }
   }
-  // Keep the thin printed edge of the reference sheet outside the viewport.
-  const trim=3;
-  function coverScale() {
-    return Math.max(sea.clientWidth/(width-2*trim),sea.clientHeight/(height-2*trim));
+  // The route sheet and the painting have slightly different aspect ratios.
+  // Always display the whole painting at its native proportions at zoom 1.
+  function fittedWidth() {
+    return Math.min(sea.clientWidth,sea.clientHeight*WorldChart.width/WorldChart.height);
+  }
+  function maxZoom() {
+    return Math.max(1,WorldChart.width/fittedWidth());
   }
   function trackShip() {
     const {x,y}=selected.pos;
@@ -568,7 +522,7 @@
     // let the ship move within the frame at the player's chosen scale.
     const aimY=upper+(lower-upper)*(compactScreen.matches ? .32 : .5);
     view.x=(width/2-x)*view.scale;
-    view.y=(height/2-y)*view.scale+aimY-sea.clientHeight/2;
+    view.y=(height/2-y)*view.scaleY+aimY-sea.clientHeight/2;
     if (focusMove) {
       const t=clamp((performance.now()-focusMove.start)/320,0,1);
       const blend=t*t*(3-2*t);
@@ -581,59 +535,50 @@
   function fit() {
     upper=header.offsetTop+header.offsetHeight+10;
     lower=footer.offsetTop-10;
-    // Only an explicit whole-world overview can shrink below the window.
-    view.scale = overview
-      ? Math.min((sea.clientWidth-12)/width,Math.max(80,lower-upper)/height)
-      : coverScale()*view.zoom;
-    if (pinned && !overview) trackShip();
-    const w = width*view.scale, h = height*view.scale;
-    const edgeX=Math.max(0,(w-sea.clientWidth)/2-trim*view.scale);
-    const edgeY=Math.max(0,(h-sea.clientHeight)/2-trim*view.scale);
+    const limit=maxZoom();
+    view.zoom=clamp(view.zoom,1,limit);
+    const w=fittedWidth()*view.zoom, h=w*WorldChart.height/WorldChart.width;
+    view.scale=w/width;
+    view.scaleY=h/height;
+    if (pinned && view.zoom>1) trackShip();
+    const edgeX=Math.max(0,(w-sea.clientWidth)/2);
+    const edgeY=Math.max(0,(h-sea.clientHeight)/2);
     view.x=clamp(view.x,-edgeX,edgeX);
     view.y=clamp(view.y,-edgeY,edgeY);
     view.left=(sea.clientWidth-w)/2+view.x;
-    view.top=overview ? (upper+lower-h)/2 : (sea.clientHeight-h)/2+view.y;
+    view.top=(sea.clientHeight-h)/2+view.y;
     world.style.width = w+"px";
     world.style.height = h+"px";
     world.style.transform = "translate("+view.left+"px,"+view.top+"px)";
-    byId("zoomIn").disabled = view.zoom>=6;
-    byId("zoomOut").disabled = overview;
-    sea.classList.toggle("overview",overview);
-    sea.classList.toggle("zoomed",!overview);
+    byId("zoomIn").disabled = view.zoom>=limit;
+    byId("zoomOut").disabled = view.zoom<=1;
+    sea.classList.toggle("filled",w>=sea.clientWidth && h>=sea.clientHeight);
+    sea.classList.toggle("zoomed",view.zoom>1);
+    world.style.setProperty("--place-size",clamp(15*view.scale,10,22)/view.scale+"px");
+    WorldChart.draw(view.left,view.top,w,h,sea.clientWidth,sea.clientHeight);
     layers.draw(elapsed,view.scale);
     placeMarkers();
     locateCard();
   }
   function zoomAt(factor, x=sea.clientWidth/2, y=sea.clientHeight/2) {
     finishMove();
-    if (overview && factor<=1) return;
-    const zoom=overview ? 1 : clamp(view.zoom*factor,1,6);
-    const ratio=coverScale()*zoom/view.scale;
-    overview=false;
+    const zoom=clamp(view.zoom*factor,1,maxZoom());
+    const ratio=zoom/view.zoom;
     if (!pinned) {
       view.x = view.x*ratio+(x-sea.clientWidth/2)*(1-ratio);
       view.y = view.y*ratio+(y-sea.clientHeight/2)*(1-ratio);
     }
     view.zoom = zoom;
-    updateFitLabel();
     fit();
   }
   byId("zoomIn").onclick = () => zoomAt(1.5);
-  byId("zoomOut").onclick = () => view.zoom<=1 ? toggleOverview() : zoomAt(1/1.5);
-  function updateFitLabel() {
-    const reset=byId("reset");
-    reset.title=overview ? "Fill window" : "Fit whole map";
-    reset.setAttribute("aria-label",reset.title);
-  }
-  function toggleOverview() {
+  byId("zoomOut").onclick = () => zoomAt(1/1.5);
+  byId("reset").onclick=()=>{
     finishMove();
-    overview=!overview;
-    updateFitLabel();
     view.zoom=1;
     view.x=view.y=0;
     fit();
-  }
-  byId("reset").onclick=toggleOverview;
+  };
   sea.addEventListener("wheel", event => {
     if (event.target.closest(".panel")) return;
     event.preventDefault();
@@ -659,7 +604,7 @@
     closeMenus();
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     sea.setPointerCapture(event.pointerId);
-    if (!overview && !pinned) sea.classList.add("dragging");
+    if (view.zoom>1 && !pinned) sea.classList.add("dragging");
   };
   sea.onpointermove = event => {
     if (pointers.has(event.pointerId)) {
