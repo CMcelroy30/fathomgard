@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=clock">
+  <link rel="stylesheet" href="atlas.css?v=follow">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -15,8 +15,8 @@
   <script defer src="migration.js?v=365"></script>
   <script defer src="conditions.js"></script>
   <script defer src="sea-view.js"></script>
-  <script defer src="timeline.js?v=clock"></script>
-  <script defer src="atlas.js?v=clock"></script>
+  <script defer src="timeline.js?v=follow"></script>
+  <script defer src="atlas.js?v=follow"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -76,11 +76,11 @@
   </header>
   <main>
     <section id="sea" aria-label="Fathomgard sailing chart">
+      <canvas id="backdrop" width="288" height="173" aria-hidden="true"></canvas>
+      <p id="chartError" role="alert" hidden>The map image couldn’t load. Refresh to try again.</p>
       <div id="world">
         <canvas id="chart" width="1150" height="691" aria-hidden="true"></canvas>
-        <img id="reference" alt="Fathomgard with the original current guides and geographic labels" hidden>
         <svg id="network" viewBox="0 0 1150 691" preserveAspectRatio="none" aria-hidden="true">
-          <g id="waterBands"></g>
           <g id="weatherField"></g>
           <g id="places" text-anchor="middle">
             <text x="606" y="341" class="major">Maelstrom</text>
@@ -128,17 +128,9 @@
       </aside>
       <aside id="weatherPanel" class="panel" hidden>
         <div class="heading"><h2>Sailing conditions</h2><button aria-label="Close conditions" data-close><svg><use href="#exit"/></svg></button></div>
-        <label><input type="checkbox" id="showWater">Highlight slow passages</label>
-        <div class="passage"><i></i>Verdant Straight · Kelp 4 &amp; 5 <b>60%</b></div>
-        <p class="help kelpHint">Ships ease down to 60% speed in the first tenth of each kelp passage and regain speed in the last tenth.</p>
-        <div class="passage calm"><i></i>Glasswater Expanse <b>50%</b></div>
-        <div class="subhead">Ship spacing</div>
-        <p class="help">Hover over a ship or tap it to see its influence. Ships ease off to open a gap. If they still have to yield, they may take another fork. Gold marks the detour.</p>
-        <div class="subhead">Weather and fish</div>
-        <p class="help">Both affect ships even when hidden. These switches only change what you see.</p>
         <label><input type="checkbox" id="showWeather">Show Pacific weather</label>
         <label><input type="checkbox" id="showFish">Show fish migration</label>
-        <p class="help">Ships slow by 35% to fish when weather allows.</p>
+        <p class="help">Weather and fish affect ships even when hidden.</p>
         <div id="fishInfo" hidden>
           <div id="schoolList"></div>
           <p class="help">Choose a school to trace its year. The Gutter can fish the large offshore schools from farther away.</p>
@@ -172,7 +164,6 @@
         <div class="heading"><h2>Map layers</h2><button aria-label="Close layers" data-close><svg><use href="#exit"/></svg></button></div>
         <label><input type="checkbox" id="showNames" checked>Ship names</label>
         <label><input type="checkbox" id="showPlaces" checked>Place names</label>
-        <label><input type="checkbox" id="showReference">High-resolution draft</label>
       </aside>
       <article id="details" class="panel" hidden>
         <button class="close" aria-label="Dismiss ship details" id="closeCard"><svg><use href="#exit"/></svg></button>
@@ -204,7 +195,6 @@
         <svg aria-hidden="true"><use href="#calendar"/></svg><span id="realLabel"></span>
         <input id="realDate" type="date" min="1826-01-01" max="2226-12-31" aria-label="Choose a real-world date">
       </label>
-      <span id="motion" role="status"></span>
     </div>
     <div class="steps reverse" role="group" aria-label="Rewind">
       <button data-rate="-10" title="Rewind 10×" aria-label="Rewind 10×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>

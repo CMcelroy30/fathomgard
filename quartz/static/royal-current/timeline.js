@@ -95,7 +95,6 @@ const SailingTimeline = (() => {
       const label="Continue from here at real-world speed";
       thumb.setAttribute("aria-label",label);
       thumb.title=label+" · Drag to change day";
-      get("motion").textContent=playing ? (rate<0 ? "−" : "")+Math.abs(rate)+"×" : mode==="live" ? "Live" : "Real time";
       for (const arrow of arrows) {
         const r=Number(arrow.dataset.rate);
         const active=playing && r*rate>0 && Math.abs(r)<=Math.abs(rate);

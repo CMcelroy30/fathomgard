@@ -31,6 +31,10 @@
   const chart = byId("chart");
   let selected = null;
   let pinned = false;
+  let previousView = null;
+  let focusMove = null;
+  let focusFrame;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let hoverPoint = null;
   let elapsed = 0;
   let upper=0, lower=0;
@@ -74,19 +78,12 @@
       }
     }
     region(0,703,178,733,203);
+    const backdrop=byId("backdrop");
+    backdrop.getContext("2d").drawImage(chart,0,0,backdrop.width,backdrop.height);
   };
-  sheet.onerror = () => {
-    byId("showReference").checked = true;
-    changeLayers();
-  };
+  sheet.onerror = () => { byId("chartError").hidden=false; };
   sheet.src = "assets/circuits.webp";
   function changeLayers() {
-    const original = byId("showReference").checked;
-    const reference = byId("reference");
-    if (original && !reference.src) reference.src = "assets/fathomgard.webp";
-    reference.hidden = !original;
-    sea.classList.toggle("original", original);
-    byId("showPlaces").disabled = original;
     sea.classList.toggle("no-places", !byId("showPlaces").checked);
     sea.classList.toggle("no-names", !byId("showNames").checked);
   }
@@ -112,26 +109,7 @@
       }));
     }
   }
-  const bands=Voyages.prepare(window.ROYAL_ROUTES);
-  // Match the tint at the ends of each passage to the easing of the ship.
-  for (const label of new Set(bands.map(b=>b.zone.label))) {
-    const parts=bands.filter(b=>b.zone.label===label);
-    const d=parts.map((b,i)=>i ? b.d.slice(b.d.indexOf("C")) : b.d).join(" ");
-    if (parts[0].zone.kind==="Kelp") {
-      const line=svg("path",{d,pathLength:100,class:"kelp"});
-      // Stack nested strokes with progressively shorter ends. This keeps the
-      // fade aligned with distance on the curve, including the western bend.
-      for (let i=0;i<=10;i++) {
-        const stroke=line.cloneNode();
-        stroke.setAttribute("stroke-dasharray",(100-2*i)+" 101");
-        stroke.setAttribute("stroke-dashoffset",-i);
-        stroke.setAttribute("opacity",.045+.032*i);
-        byId("waterBands").append(stroke);
-      }
-    } else {
-      byId("waterBands").append(svg("path",{d,class:"calm"}));
-    }
-  }
+  Voyages.prepare(window.ROYAL_ROUTES);
   for (const ship of ships) Object.assign(ship, profiles[ship.id]);
   // A pinned card, saved date or event search never turns on all the rings.
   // This single overlay tracks the true chart position, not the offset icon.
@@ -175,11 +153,10 @@
     byId("credit").hidden=byId("weatherInfo").hidden=!showWeather.checked;
     byId("fishInfo").hidden=!showFish.checked;
     byId("conditions").classList.toggle("layersOn",showWeather.checked||showFish.checked);
-    sea.classList.toggle("bands",byId("showWater").checked);
     layers.draw(elapsed,view.scale);
     if (ships[0].pos) placeMarkers();
   }
-  for (const input of [showWeather,showFish,byId("showWater")]) input.onchange=updateLayers;
+  for (const input of [showWeather,showFish]) input.onchange=updateLayers;
   byId("eventType").onchange=()=>{ byId("eventStatus").textContent=""; };
 
   function styleShip(element, ship) {
@@ -278,6 +255,19 @@
     }
     card.style.maxHeight="";
     const w=card.offsetWidth,h=card.offsetHeight;
+    if (pinned) {
+      // Dock the card so its controls stay still as the terrain moves.
+      // Leave the zoom tools accessible when the ship is on the west edge.
+      const right=sea.clientWidth-w-document.querySelector(".zoom").offsetWidth-header.offsetLeft-10;
+      const left=header.offsetLeft;
+      let x=card.classList.contains("east") ? right : left;
+      if (sx<left+w+36) x=right;
+      else if (sx>right-36) x=left;
+      card.classList.toggle("east",x===right);
+      card.style.left=x+"px";
+      card.style.top=upper+"px";
+      return;
+    }
     if (lower-upper<360) {
       card.style.left=(sx>sea.clientWidth/2 ? 10 : sea.clientWidth-w-10)+"px";
       card.style.top=Math.max(upper,(upper+lower-h)/2)+"px";
@@ -320,7 +310,7 @@
     card.style.left = best.x+"px";
     card.style.top = best.y+"px";
   }
-  function dismiss() {
+  function dismiss({switching=false}={}) {
     if (layers.active) layers.choose(null);
     showRing(null);
     selected?.node.classList.remove("active");
@@ -328,13 +318,24 @@
     selected = null;
     pinned = false;
     hoverPoint = null;
-    sea.classList.remove("selected");
+    sea.classList.remove("selected","following");
+    card.classList.remove("east");
     byId("highlight").replaceChildren();
     card.hidden = true;
+    if (previousView) {
+      finishMove();
+      if (switching) return;
+      const {x,y,zoom,whole}=previousView;
+      Object.assign(view,{x,y,zoom});
+      overview=whole;
+      previousView=null;
+      updateFitLabel();
+      fit();
+    }
   }
   function inspect(ship, pin, point) {
-    if (selected === ship && !pin) return;
-    dismiss();
+    if (selected === ship && (!pin || pinned)) return;
+    dismiss({switching:pin});
     closeMenus();
     pinned = pin;
     selected = ship;
@@ -353,7 +354,8 @@
     card.scrollTop = 0;
     showRoute(ship);
     updateNearest();
-    locateCard();
+    if (pin) follow();
+    else locateCard();
   }
   function closeMenus() {
     for (const [button, panel] of menus) {
@@ -421,7 +423,6 @@
       if (selected===ship && !pinned && !card.contains(event.relatedTarget) && !marker.matches(":hover")) dismiss();
     };
     marker.onclick = event => {
-      if (ship.offscreen) centerOn(ship);
       inspect(ship, true);
       showRing(ship);
       if (event.detail===0) byId("closeCard").focus({preventScroll:true});
@@ -432,30 +433,35 @@
     entry.innerHTML = '<span class="sigil"></span><span></span><small></small>';
     entry.children[1].textContent = ship.name;
     styleShip(entry,ship);
-    entry.onclick = () => {
-      centerOn(ship);
-      inspect(ship,true);
-    };
+    entry.onclick = () => inspect(ship,true);
     ship.pace = entry.lastElementChild;
     byId("fleetList").append(entry);
   }
 
-  function centerOn(ship) {
-    if (overview && !ship.offscreen) return;
-    // A ship near a map edge needs enough water between it and the
-    // controls. Zoom just enough to reveal it without panning off the map.
-    if (ship.offscreen) {
-      overview=false;
-      updateFitLabel();
-      const {x,y}=ship.pos;
-      const scale=Math.max(view.scale,42/(x-trim),42/(width-x-trim),(upper+30)/(y-trim),
-        (sea.clientHeight-lower+30)/(height-y-trim));
-      view.zoom=clamp(scale/coverScale(),1,6);
-      view.scale=coverScale()*view.zoom;
+  function finishMove() {
+    cancelAnimationFrame(focusFrame);
+    focusMove=null;
+  }
+  function follow() {
+    // Switching directly between ships keeps the original free camera.
+    if (!previousView) {
+      previousView={x:view.x,y:view.y,zoom:view.zoom,whole:overview};
+      view.zoom=Math.max(view.zoom,compactScreen.matches ? 1.35 : 1.7);
     }
-    view.x = (width/2-ship.pos.x)*view.scale;
-    view.y = (height/2-ship.pos.y)*view.scale + (upper+lower-sea.clientHeight)/2;
+    sea.classList.add("following");
+    if (!overview && !reduceMotion.matches) {
+      focusMove={start:performance.now(),scale:view.scale,x:view.x,y:view.y};
+    }
+    overview=false;
+    updateFitLabel();
     fit();
+    // The voyage clock only redraws once per second at normal speed.
+    function move() {
+      if (!focusMove) return;
+      fit();
+      if (focusMove) focusFrame=requestAnimationFrame(move);
+    }
+    if (focusMove) focusFrame=requestAnimationFrame(move);
   }
   // Resolve crowded icons in screen space only. Their measured positions and
   // nearest-neighbor distances always refer to the actual voyage.
@@ -465,6 +471,7 @@
     const margin = minSpace / 2;
     const inset=margin+5;
     const widthPx=sea.clientWidth;
+    const bottom=sea.clientHeight-inset;
     const zoom=document.querySelector(".zoom").getBoundingClientRect();
     const nav=document.querySelector("nav").getBoundingClientRect();
     const logo=header.querySelector(".brand").getBoundingClientRect();
@@ -473,7 +480,9 @@
     function constrain(ship) {
       const x=clamp(ship.sx,inset,widthPx-inset);
       const roof=x>nav.left-margin || x<logo.right+margin ? upper-10 : 0;
-      ship.sy=clamp(ship.sy,roof+inset,lower+8-inset);
+      // The timeline floats above the sea. Ships sail underneath it all
+      // the way to the window edge, without being lifted off their paths.
+      ship.sy=clamp(ship.sy,roof+inset,bottom);
       const nearZoom=ship.sy>zoom.top-margin && ship.sy<zoom.bottom+margin;
       ship.sx=nearZoom ? Math.min(x,zoom.left-inset) : x;
     }
@@ -497,10 +506,12 @@
           const d = Math.hypot(dx,dy);
           if (d>=minSpace) continue;
           const move = (minSpace-d)/2;
-          const mx = d ? move*dx/d : a.sy>=lower-inset ? move : 0;
+          const mx = d ? move*dx/d : a.sy>=bottom ? move : 0;
           const my = d ? move*dy/d : mx ? 0 : move;
-          a.sx -= mx; a.sy -= my;
-          b.sx += mx; b.sy += my;
+          // The camera target stays registered with its route at close passes.
+          const aShare=pinned && a===selected ? 0 : pinned && b===selected ? 2 : 1;
+          a.sx -= mx*aShare; a.sy -= my*aShare;
+          b.sx += mx*(2-aShare); b.sy += my*(2-aShare);
         }
       }
       for (const ship of ships) constrain(ship);
@@ -550,6 +561,27 @@
   function coverScale() {
     return Math.max(sea.clientWidth/(width-2*trim),sea.clientHeight/(height-2*trim));
   }
+  function trackShip() {
+    const {x,y}=selected.pos;
+    const limit=coverScale()*6;
+    const eastClearance=sea.clientWidth-document.querySelector(".zoom").getBoundingClientRect().left+36;
+    // Near a chart edge, allow enough room for the selected emblem and
+    // the timeline without ever panning beyond the painted water.
+    view.scale=Math.min(limit,Math.max(view.scale,
+      42/(x-trim),eastClearance/(width-x-trim),(upper+36)/(y-trim),
+      (sea.clientHeight-lower+32)/(height-y-trim)));
+    const aimY=upper+(lower-upper)*(compactScreen.matches ? .32 : .5);
+    view.x=(width/2-x)*view.scale;
+    view.y=(height/2-y)*view.scale+aimY-sea.clientHeight/2;
+    if (focusMove) {
+      const t=clamp((performance.now()-focusMove.start)/320,0,1);
+      const blend=t*t*(3-2*t);
+      for (const key of ["scale","x","y"]) {
+        view[key]=focusMove[key]+(view[key]-focusMove[key])*blend;
+      }
+      if (t===1) focusMove=null;
+    }
+  }
   function fit() {
     upper=header.offsetTop+header.offsetHeight+10;
     lower=footer.offsetTop-10;
@@ -557,7 +589,7 @@
     view.scale = overview
       ? Math.min((sea.clientWidth-12)/width,Math.max(80,lower-upper)/height)
       : coverScale()*view.zoom;
-    byId("waterBands").style.setProperty("--bandWidth",14/view.scale+"px");
+    if (pinned) trackShip();
     const w = width*view.scale, h = height*view.scale;
     const edgeX=Math.max(0,(w-sea.clientWidth)/2-trim*view.scale);
     const edgeY=Math.max(0,(h-sea.clientHeight)/2-trim*view.scale);
@@ -577,6 +609,7 @@
     locateCard();
   }
   function zoomAt(factor, x=sea.clientWidth/2, y=sea.clientHeight/2) {
+    finishMove();
     if (overview && factor<=1) return;
     const zoom=overview ? 1 : clamp(view.zoom*factor,1,6);
     const ratio=coverScale()*zoom/view.scale;
@@ -595,7 +628,9 @@
     reset.setAttribute("aria-label",reset.title);
   }
   byId("reset").onclick=()=>{
-    overview=!overview;
+    const next=!overview;
+    if (pinned) dismiss();
+    overview=next;
     updateFitLabel();
     view.zoom=1;
     view.x=view.y=0;
@@ -657,10 +692,7 @@
 
   function render(days) {
     elapsed = days;
-    const priorRoute=selected?.pos?.detour;
-    const priorWater=selected?.pos?.zone.label;
     const frame=frameAt(days);
-    layers.draw(days,view.scale);
     for (const [i,ship] of ships.entries()) {
       const prior = ship.pos;
       ship.pos = frame.positions[i];
@@ -674,18 +706,18 @@
         if (selected === ship) showRoute(ship);
       }
     }
+    if (selected) updateNearest();
+    if (pinned) {
+      fit();
+      return;
+    }
+    layers.draw(days,view.scale);
     placeMarkers();
     if (selected) {
-      updateNearest();
       if (compactScreen.matches) {
         locateCard();
       } else {
-        const left=card.offsetLeft, top=card.offsetTop, bottom=top+card.offsetHeight;
-        const overlaps=selected.sx>left-30 && selected.sx<left+card.offsetWidth+30 &&
-          selected.sy>top-30 && selected.sy<bottom+30;
-        if (pinned && (overlaps || priorRoute!==selected.pos.detour || priorWater!==selected.pos.zone.label)) {
-          locateCard();
-        } else if (bottom>lower) {
+        if (card.offsetTop+card.offsetHeight>lower) {
           card.style.top=Math.max(upper,lower-card.offsetHeight)+"px";
         }
       }
@@ -712,10 +744,6 @@
       const next=frameAt(t).positions;
       const idx=next.findIndex((p,j)=>matches(p) && !matches(before[j]));
       if (idx>=0) {
-        if (type==="glass" || type==="kelp") {
-          byId("showWater").checked=true;
-          updateLayers();
-        }
         byId("eventStatus").textContent="";
         preview(t);
         byId("fleetList").children[idx].click();
@@ -737,14 +765,12 @@
   const school=Migration.schools.find(s=>s.id===params.get("school"));
   showFish.checked=params.get("fish")==="1" || !!school;
   influence.classList.toggle("debug",params.get("debug")==="1");
-  byId("showWater").checked=params.get("passages")==="1";
   updateLayers();
   if (bookmarked) preview(yearOffset*clock.yearLength+startDay-1);
   else timeline.live();
   fit();
   const focusShip=ships.find(ship=>ship.id===params.get("ship"));
   if (focusShip) {
-    if (focusShip.offscreen) centerOn(focusShip);
     inspect(focusShip,true);
   } else if (school) selectField(school.id);
   const resize=new ResizeObserver(fit);
