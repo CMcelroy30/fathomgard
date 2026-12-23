@@ -28,6 +28,7 @@
     return node;
   };
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const ease = t => t*t*(3-2*t);
   const mod = (value, divisor) => (value % divisor + divisor) % divisor;
   const view = { zoom: minZoom, x: 0, y: 0, scale: 1, scaleY: 1, left: 0, top: 0 };
   let selected = null;
@@ -35,6 +36,7 @@
   let previousView = null;
   let focusMove = null;
   let focusFrame;
+  let zoomMotion=null, zoomFrame;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let hoverPoint = null;
   let elapsed = 0;
@@ -144,10 +146,6 @@
   for (const link of document.querySelectorAll(".landmark")) {
     link.href=wikiBase+"geography/"+link.getAttribute("href").split("/").pop();
     link.setAttribute("aria-label",link.textContent.trim()+" · Open wiki page in a new tab");
-    const entry=link.cloneNode(true);
-    entry.removeAttribute("id");
-    entry.removeAttribute("class");
-    byId("locationList").append(entry);
     link.addEventListener("click",event=>{
       if (event.detail===0) return;
       const press=landmarkPress;
@@ -161,6 +159,25 @@
       }
     });
   }
+  // The ice extends across almost the entire chart. At close zoom the middle
+  // of that band can be off screen, so label the stretch under the pointer.
+  const ice=byId("iceGiantTeeth");
+  ice.addEventListener("pointerenter",event=>{
+    if (event.pointerType!=="mouse") return;
+    const box=ice.getBoundingClientRect();
+    const padding=ice.firstElementChild.offsetWidth/2+10;
+    const x=clamp(event.clientX,padding,sea.clientWidth-padding);
+    const y=clamp(event.clientY-10,upper,lower-20);
+    ice.style.setProperty("--ice-x",100*(x-box.left)/box.width+"%");
+    ice.style.setProperty("--ice-y",100*(y-box.top)/box.height+"%");
+  });
+  // Keep the name in place through its fade-out. Keyboard focus uses the
+  // default chart position instead of the last point the mouse crossed.
+  ice.addEventListener("focus",()=>{
+    if (!ice.matches(":focus-visible")) return;
+    ice.style.removeProperty("--ice-x");
+    ice.style.removeProperty("--ice-y");
+  });
   document.addEventListener("pointerdown",event=>{
     if (!landmarkInfo.hidden && !event.target.closest("#landmarkInfo,.landmark")) hideLandmark();
   });
@@ -317,6 +334,7 @@
     byId("highlight").replaceChildren();
     card.hidden = true;
     if (previousView) {
+      stopZoom();
       finishMove();
       if (switching) return;
       Object.assign(view,previousView);
@@ -399,7 +417,7 @@
     ship.tag.textContent = ship.name;
     styleShip(marker, ship);
     marker.onpointerenter = event => {
-      if (event.pointerType === "mouse" && !pointers.size && !menus.some(([,panel])=>!byId(panel).hidden)) {
+      if (event.pointerType === "mouse" && !zoomMotion && !pointers.size && !menus.some(([,panel])=>!byId(panel).hidden)) {
         if (!pinned && !layers.active) inspect(ship, false, {x:event.clientX,y:event.clientY});
         showRing(ship);
       }
@@ -438,6 +456,7 @@
     focusMove=null;
   }
   function follow() {
+    stopZoom();
     // Switching directly between ships keeps the original free camera.
     if (!previousView) {
       previousView={x:view.x,y:view.y,zoom:view.zoom};
@@ -567,7 +586,7 @@
     view.y=(height/2-y)*view.scaleY+aimY-sea.clientHeight/2;
     if (focusMove) {
       const t=clamp((performance.now()-focusMove.start)/320,0,1);
-      const blend=t*t*(3-2*t);
+      const blend=ease(t);
       for (const key of ["x","y"]) {
         view[key]=focusMove[key]+(view[key]-focusMove[key])*blend;
       }
@@ -599,7 +618,7 @@
     view.top=(sea.clientHeight-h)/2+view.y;
     if (view.zoom<1) {
       // Ease back to the window centre as zoom reaches the full-size view.
-      const weight=(1-view.zoom)/(1-minZoom);
+      const weight=ease((1-view.zoom)/(1-minZoom));
       view.top+=weight*(upper+lower-sea.clientHeight)/2;
     }
     world.style.width = w+"px";
@@ -607,8 +626,10 @@
     world.style.transform = "translate("+view.left+"px,"+view.top+"px)";
     byId("zoomIn").disabled = view.zoom>=limit;
     byId("zoomOut").disabled = view.zoom<=minZoom;
-    // Clear the decorative rim as the player zooms in to inspect the coast.
-    world.style.setProperty("--rim",clamp((1.5-view.zoom)/.5,0,1));
+    // The border stays registered to the painting. Fade the stars, mask and
+    // reflected colour together, using the camera's actual intermediate zoom.
+    const rim=ease(clamp((1.5-view.zoom)/(1.5-minZoom),0,1));
+    world.style.setProperty("--rim",rim);
     world.classList.toggle("close-up",view.zoom>=1.5);
     sea.classList.toggle("zoomed",view.zoom>1);
     world.style.setProperty("--place-size",clamp(15*view.scale,10,22)/view.scale+"px");
@@ -617,8 +638,7 @@
     placeMarkers();
     locateCard();
   }
-  function zoomTo(target, x=sea.clientWidth/2, y=sea.clientHeight/2) {
-    finishMove();
+  function applyZoom(target,x,y) {
     const zoom=clamp(target,minZoom,maxZoom());
     const ratio=zoom/view.zoom;
     if (!pinned) {
@@ -628,20 +648,53 @@
     view.zoom = zoom;
     fit();
   }
-  // Keep the exact fitted view as a stop between the buffer and close-ups.
-  byId("zoomIn").onclick = () => zoomTo(view.zoom<1 ? 1 : view.zoom*1.5);
-  byId("zoomOut").onclick = () => zoomTo(view.zoom>1 ? Math.max(1,view.zoom/1.5) : minZoom);
-  byId("reset").onclick=()=>{
+  function stopZoom() {
+    cancelAnimationFrame(zoomFrame);
+    zoomMotion=null;
+  }
+  function zoomTick(now) {
+    const m=zoomMotion;
+    if (!m) return;
+    const t=clamp((now-m.start)/m.duration,0,1);
+    if (t===1) {
+      zoomMotion=null;
+      applyZoom(m.to,m.x,m.y);
+      return;
+    }
+    // Interpolate in log scale so a large reset eases like a single step.
+    // Carry velocity into successive wheel events instead of restarting at rest.
+    const progress=ease(t)+m.slope*t*(1-t)**2;
+    m.velocity=m.distance*(1-t)*(6*t+m.slope*(1-3*t))/m.duration;
+    m.last=now;
+    applyZoom(m.from*Math.exp(m.distance*progress),m.x,m.y);
+    zoomFrame=requestAnimationFrame(zoomTick);
+  }
+  function zoomTo(target,x=sea.clientWidth/2,y=sea.clientHeight/2,duration=330) {
+    const to=clamp(target,minZoom,maxZoom());
+    if (zoomMotion?.to===to) return;
     finishMove();
-    view.zoom=minZoom;
-    view.x=view.y=0;
-    fit();
-  };
+    if (reduceMotion.matches || to===view.zoom) {
+      stopZoom();
+      applyZoom(to,x,y);
+      return;
+    }
+    const distance=Math.log(to/view.zoom);
+    const slope=clamp((zoomMotion?.velocity||0)*duration/distance,0,3);
+    const start=zoomMotion?.last ?? performance.now();
+    if (!zoomMotion) zoomFrame=requestAnimationFrame(zoomTick);
+    zoomMotion={from:view.zoom,to,x,y,distance,duration,start,last:start,slope,velocity:slope*distance/duration};
+  }
+  const intendedZoom=()=>zoomMotion?.to ?? view.zoom;
+  // Keep the exact fitted view as a stop between the buffer and close-ups.
+  byId("zoomIn").onclick = () => zoomTo(intendedZoom()<1 ? 1 : intendedZoom()*1.5);
+  byId("zoomOut").onclick = () => zoomTo(intendedZoom()>1 ? Math.max(1,intendedZoom()/1.5) : minZoom);
+  byId("reset").onclick=()=>zoomTo(minZoom);
   sea.addEventListener("wheel", event => {
     if (event.target.closest(".panel")) return;
     event.preventDefault();
     const box = sea.getBoundingClientRect();
-    zoomTo(view.zoom*Math.exp(-event.deltaY*.0016),event.clientX-box.left,event.clientY-box.top);
+    const unit=event.deltaMode===1 ? 16 : event.deltaMode===2 ? box.height : 1;
+    zoomTo(intendedZoom()*Math.exp(-event.deltaY*unit*.0016),event.clientX-box.left,event.clientY-box.top,200);
   },{passive:false});
   const pointers = new Map();
   let waterTap=null;
@@ -653,6 +706,7 @@
   sea.onpointerdown = event => {
     const landmark=event.target.closest(".landmark");
     if (event.button!==0 || (!landmark && event.target.closest("a,button,.panel,#signs"))) return;
+    stopZoom();
     if (pointers.size) {
       if (landmarkPress) landmarkPress.moved=true;
     } else {
@@ -689,7 +743,9 @@
       }
       if (before.distance) {
         const box = sea.getBoundingClientRect();
-        zoomTo(view.zoom*after.distance/before.distance,after.x-box.left,after.y-box.top);
+        // Direct manipulation must keep the chart attached to both fingers.
+        finishMove();
+        applyZoom(view.zoom*after.distance/before.distance,after.x-box.left,after.y-box.top);
       } else if (!pinned) fit();
       return;
     }

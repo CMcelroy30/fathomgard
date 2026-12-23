@@ -8,4 +8,4 @@ Large floating land masses resembling stalagmites that float along the surface o
 
 The more dense rock clustered at the bottom of these sometimes massive stalagmites keeps them upright like a volcanic iceberg. Trapped in the upper pumice portion of these Keelspires are a range of minerals and precious ore that are normally found deep at the sea floor.
 
-The largest Keelspire, the [[World Spire]], floats south of the [[Red Sea]].
+The largest Keelspire, the [[World Needle]], floats south of the [[Red Sea]].

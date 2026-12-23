@@ -12,7 +12,7 @@ The uppermost layer of [[Geography/Geography|Fathomgard]]. Here the surface of t
 - **[[Red Sea]]**
 - **[[Glasswater Expanse]]**
 - **[[Orbiting Coral]]**
-- **Frost Giant’s Teeth**
+- **[[Ice Giant Teeth]]**
 - **[[Keelspires]]**
 - **[[Maelstrom]]**
 

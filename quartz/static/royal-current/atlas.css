@@ -1,4 +1,12 @@
+@font-face {
+  font-family: "Cinzel";
+  src: url("assets/cinzel/cinzel.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
 :root {
+  --atlas: "Cinzel", Georgia, serif;
   color-scheme: dark;
   --deep: #0a1c22;
   --navy: #102932;
@@ -94,39 +102,41 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
   max-width: min(400px,55vw); max-height: min(320px,48vh);
   -webkit-tap-highlight-color: transparent;
 }
-#worldSpire { left: 83.6%; top: 34.5%; width: max(11%,155px); height: max(20%,110px) }
+#worldNeedle { left: 83.6%; top: 34.5%; width: max(11%,155px); height: max(20%,110px) }
+#redSea { left: 77%; top: 18.8%; width: 22%; height: 17% }
+#landmarks #iceGiantTeeth {
+  left: 50%; bottom: 0; translate: -50% 0; border-radius: 4% / 38%;
+  width: 93%; height: 8%; min-height: 32px; max-width: none; max-height: none;
+}
+#iceGiantTeeth span { position: absolute; left: var(--ice-x,60%); top: var(--ice-y,38%); translate: -50% -50% }
 #maelstrom { left: 53.2%; top: 51.5%; width: max(20%,180px); height: max(24%,120px) }
 #orbitingCoral { left: 14.5%; top: 68%; width: max(12%,146px); height: max(16%,108px) }
 .landmark span {
   pointer-events: none; white-space: nowrap; display: inline-flex; align-items: center;
   gap: 6px; padding: 12px 4px; opacity: 0; transition: opacity .22s ease;
-  color: #fff5d6; font: 600 clamp(16px,1.45vw,22px)/1.2 var(--serif);
-  letter-spacing: .04em; text-shadow: 0 2px 4px #010710, 0 1px 12px #010710, 0 0 2px #010710;
+  color: #fff5d6; font: 550 clamp(16px,1.48vw,24px)/1.2 var(--atlas);
+  letter-spacing: .095em; text-shadow: 0 1px 2px #000, 0 2px 8px #00121f;
   filter: drop-shadow(0 2px 3px #00121f);
 }
-.landmark svg, #locationList svg, #landmarkInfo svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2 }
+.landmark svg, #landmarkInfo svg { width: 15px; height: 15px; fill: none; stroke: #ffda8a; stroke-width: 2 }
 .landmark:focus-visible span { opacity: 1; pointer-events: auto }
 @media (hover: hover) {
   #sea:not(.dragging) .landmark:hover span { opacity: 1; pointer-events: auto }
 }
 #sea.no-places #landmarks { display: none }
-#locationList { display: grid; border-top: 1px solid #ccb68147; margin-top: 6px; padding-top: 5px }
-#locationList a { color: #f1d59e; padding: 10px 2px; text-decoration: none; font: 16px var(--serif) }
-#locationList span { display: flex; align-items: center; justify-content: space-between; gap: 16px }
-#locationList a:hover { text-decoration: underline }
 #landmarkInfo {
   position: absolute; left: 50%; translate: -50% 0; bottom: var(--lower); z-index: 4;
   min-height: 44px; display: flex; align-items: center; padding: 0 16px; white-space: nowrap;
-  text-decoration: none; color: #ffe1a4; font: 600 17px var(--serif);
+  text-decoration: none; color: #ffe1a4; font: 550 16px var(--atlas); letter-spacing: .065em;
 }
 #landmarkInfo span { display: inline-flex; gap: 8px; align-items: center }
 @media (pointer: coarse), (max-width: 640px) {
   #landmarks .landmark { min-width: 44px; min-height: 44px; width: 11%; height: 16% }
   #landmarks #maelstrom { width: 19%; height: 23% }
+  #landmarks #redSea { width: 22%; height: 17% }
   .landmark span { font-size: 15px; letter-spacing: .02em }
 }
-#places { fill: #fffae5; font: italic var(--place-size,15px) var(--serif); letter-spacing: .1em; paint-order: stroke; stroke: #14323db8; stroke-width: .17em; stroke-linejoin: round }
-#places .major { font-style: normal; font-size: 1.27em; letter-spacing: .156em; text-transform: uppercase }
+#places { fill: #fffae5; font: 550 var(--place-size,15px) var(--atlas); letter-spacing: .08em; paint-order: stroke; stroke: #14323db8; stroke-width: .16em; stroke-linejoin: round }
 #network path { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; fill: none }
 #paths { opacity: .82; transition: opacity .16s }
 #paths path { stroke-width: 1.55; stroke: #ffe8aa; stroke-dasharray: 3.5 5.2 }
