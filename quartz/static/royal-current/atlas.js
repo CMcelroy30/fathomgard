@@ -334,7 +334,10 @@
     }
   }
   function inspect(ship, pin, point) {
-    if (selected === ship && (!pin || pinned)) return;
+    if (selected === ship && (!pin || pinned)) {
+      if (pin) closeMenus();
+      return;
+    }
     dismiss({switching:pin});
     closeMenus();
     pinned = pin;
@@ -367,7 +370,8 @@
   for (const [button,panel] of menus) {
     byId(button).onclick = () => {
       const open = byId(panel).hidden;
-      dismiss();
+      // Keep the current camera when switching ships through the roster.
+      if (button!=="fleet" || !pinned) dismiss();
       closeMenus();
       byId(panel).hidden = !open;
       byId(button).setAttribute("aria-expanded",String(open));
@@ -446,14 +450,11 @@
     // Switching directly between ships keeps the original free camera.
     if (!previousView) {
       previousView={x:view.x,y:view.y,zoom:view.zoom,whole:overview};
-      view.zoom=Math.max(view.zoom,compactScreen.matches ? 1.35 : 1.7);
     }
     sea.classList.add("following");
     if (!overview && !reduceMotion.matches) {
-      focusMove={start:performance.now(),scale:view.scale,x:view.x,y:view.y};
+      focusMove={start:performance.now(),x:view.x,y:view.y};
     }
-    overview=false;
-    updateFitLabel();
     fit();
     // The voyage clock only redraws once per second at normal speed.
     function move() {
@@ -563,20 +564,15 @@
   }
   function trackShip() {
     const {x,y}=selected.pos;
-    const limit=coverScale()*6;
-    const eastClearance=sea.clientWidth-document.querySelector(".zoom").getBoundingClientRect().left+36;
-    // Near a chart edge, allow enough room for the selected emblem and
-    // the timeline without ever panning beyond the painted water.
-    view.scale=Math.min(limit,Math.max(view.scale,
-      42/(x-trim),eastClearance/(width-x-trim),(upper+36)/(y-trim),
-      (sea.clientHeight-lower+32)/(height-y-trim)));
+    // Following only pans. At the edge of the chart, stop panning and
+    // let the ship move within the frame at the player's chosen scale.
     const aimY=upper+(lower-upper)*(compactScreen.matches ? .32 : .5);
     view.x=(width/2-x)*view.scale;
     view.y=(height/2-y)*view.scale+aimY-sea.clientHeight/2;
     if (focusMove) {
       const t=clamp((performance.now()-focusMove.start)/320,0,1);
       const blend=t*t*(3-2*t);
-      for (const key of ["scale","x","y"]) {
+      for (const key of ["x","y"]) {
         view[key]=focusMove[key]+(view[key]-focusMove[key])*blend;
       }
       if (t===1) focusMove=null;
@@ -589,7 +585,7 @@
     view.scale = overview
       ? Math.min((sea.clientWidth-12)/width,Math.max(80,lower-upper)/height)
       : coverScale()*view.zoom;
-    if (pinned) trackShip();
+    if (pinned && !overview) trackShip();
     const w = width*view.scale, h = height*view.scale;
     const edgeX=Math.max(0,(w-sea.clientWidth)/2-trim*view.scale);
     const edgeY=Math.max(0,(h-sea.clientHeight)/2-trim*view.scale);
@@ -601,7 +597,7 @@
     world.style.height = h+"px";
     world.style.transform = "translate("+view.left+"px,"+view.top+"px)";
     byId("zoomIn").disabled = view.zoom>=6;
-    byId("zoomOut").disabled = view.zoom<=1;
+    byId("zoomOut").disabled = overview;
     sea.classList.toggle("overview",overview);
     sea.classList.toggle("zoomed",!overview);
     layers.draw(elapsed,view.scale);
@@ -614,28 +610,30 @@
     const zoom=overview ? 1 : clamp(view.zoom*factor,1,6);
     const ratio=coverScale()*zoom/view.scale;
     overview=false;
-    view.x = view.x*ratio+(x-sea.clientWidth/2)*(1-ratio);
-    view.y = view.y*ratio+(y-sea.clientHeight/2)*(1-ratio);
+    if (!pinned) {
+      view.x = view.x*ratio+(x-sea.clientWidth/2)*(1-ratio);
+      view.y = view.y*ratio+(y-sea.clientHeight/2)*(1-ratio);
+    }
     view.zoom = zoom;
     updateFitLabel();
     fit();
   }
   byId("zoomIn").onclick = () => zoomAt(1.5);
-  byId("zoomOut").onclick = () => zoomAt(1/1.5);
+  byId("zoomOut").onclick = () => view.zoom<=1 ? toggleOverview() : zoomAt(1/1.5);
   function updateFitLabel() {
     const reset=byId("reset");
     reset.title=overview ? "Fill window" : "Fit whole map";
     reset.setAttribute("aria-label",reset.title);
   }
-  byId("reset").onclick=()=>{
-    const next=!overview;
-    if (pinned) dismiss();
-    overview=next;
+  function toggleOverview() {
+    finishMove();
+    overview=!overview;
     updateFitLabel();
     view.zoom=1;
     view.x=view.y=0;
     fit();
-  };
+  }
+  byId("reset").onclick=toggleOverview;
   sea.addEventListener("wheel", event => {
     if (event.target.closest(".panel")) return;
     event.preventDefault();
@@ -643,6 +641,7 @@
     zoomAt(Math.exp(-event.deltaY*.0016),event.clientX-box.left,event.clientY-box.top);
   },{passive:false});
   const pointers = new Map();
+  let waterTap=null;
   function gesture() {
     const [a,b] = pointers.values();
     if (!b) return { x:a.x, y:a.y, distance:0 };
@@ -650,23 +649,32 @@
   }
   sea.onpointerdown = event => {
     if (event.target.closest("a,button,.panel,#signs") || event.button!==0) return;
-    dismiss();
+    // A second finger turns a potential tap into a pinch. Wait for release
+    // before leaving follow mode so the gesture can zoom around the ship.
+    if (pinned && event.pointerType==="touch") {
+      waterTap=pointers.size ? null : {id:event.pointerId,x:event.clientX,y:event.clientY};
+    } else {
+      dismiss();
+    }
     closeMenus();
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     sea.setPointerCapture(event.pointerId);
-    if (!overview) sea.classList.add("dragging");
+    if (!overview && !pinned) sea.classList.add("dragging");
   };
   sea.onpointermove = event => {
     if (pointers.has(event.pointerId)) {
       const before = gesture();
       pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
       const after = gesture();
-      view.x += after.x-before.x;
-      view.y += after.y-before.y;
+      if (waterTap && Math.hypot(event.clientX-waterTap.x,event.clientY-waterTap.y)>8) waterTap=null;
+      if (!pinned) {
+        view.x += after.x-before.x;
+        view.y += after.y-before.y;
+      }
       if (before.distance) {
         const box = sea.getBoundingClientRect();
         zoomAt(after.distance/before.distance,after.x-box.left,after.y-box.top);
-      } else fit();
+      } else if (!pinned) fit();
       return;
     }
     if (!selected || pinned || !hoverPoint || event.pointerType!=="mouse") return;
@@ -681,6 +689,8 @@
   };
   sea.onpointerup = sea.onpointercancel = event => {
     pointers.delete(event.pointerId);
+    if (event.type==="pointerup" && waterTap?.id===event.pointerId && pinned) dismiss();
+    waterTap=null;
     if (!pointers.size) sea.classList.remove("dragging");
   };
   sea.onpointerleave = event => {
