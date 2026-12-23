@@ -134,19 +134,20 @@
     const first=Number(pack.start.slice(0,4));
     const count=Number(pack.end.slice(0,4))-first+1;
     const archiveStart=Date.parse(pack.start)/DAY;
-    const jan1=new Date(clock.epoch).getUTCFullYear()+1;
-    const offset=Date.UTC(jan1,0,1)/DAY-epoch;
     const date=day=>new Date(day*DAY).toISOString().slice(0,10);
     function source(t) {
-      const today=epoch+Math.floor(t/clock.daysPerRealDay);
+      const today=Math.floor(clock.realTime ? clock.realTime(t)/DAY : epoch+t/clock.daysPerRealDay);
       if (recent && today>=from && today<=until) {
         return {snapshot:true,day:today,stamp:today,rows:recent.rows,i:today-from};
       }
-      const cycle=(t-offset)/clock.yearLength;
-      const year=first+sourceYear(Math.floor(cycle),count);
+      const cycle=Math.floor(t/clock.yearLength);
+      const year=first+sourceYear(cycle,count);
       const start=Date.UTC(year,0,1)/DAY;
-      const yearLength=Date.UTC(year+1,0,1)/DAY-start;
-      const stamp=start+mod(cycle,1)*yearLength;
+      // Keep the archived month and day aligned. As on the atlas, both
+      // Feb 28 and Feb 29 fit into the 59th chart day of a leap year.
+      const elapsed=t-cycle*clock.yearLength;
+      const leap=Date.UTC(year+1,0,1)/DAY-start>clock.yearLength;
+      const stamp=start+elapsed+(leap ? Math.min(1,Math.max(0,elapsed-58)) : 0);
       const day=Math.floor(stamp);
       return {snapshot:false,day,stamp,rows:pack.rows,i:day-archiveStart};
     }

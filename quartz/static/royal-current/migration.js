@@ -3,10 +3,11 @@
 (() => {
   "use strict";
   const settings={drift:1.65,kelpDrag:.34,reach:48,gear:1.6};
+  // Nominal departures are offsets from Jan 1 in a 365-day year.
   const schools=[
     {
       id:"fangs",label:"Fangs school",home:"The Fangs",away:"Verdant Straight",
-      start:[427,634],end:[240,246],depart:17,leave:124,pace:6.1,
+      start:[427,634],end:[240,246],depart:17,leave:126,pace:6.1,
       outbound:[[480,605],[465,533],[406,470],[367,397],[354,326],[376,260],[329,245]],
       // Spawn among the kelp. Ride the western current back to feeding grounds.
       back:[[153,245],[91,249],[54,302],[51,375]],
@@ -18,7 +19,7 @@
     },
     {
       id:"k5",label:"K5 school",home:"Kelp Forest 5",away:"Outer Red Sea",spawnAtHome:true,
-      start:[824,552],end:[903,58],depart:18,leave:159,pace:6.75,
+      start:[824,552],end:[903,58],depart:18,leave:161,pace:6.75,
       outbound:[[851,611],[921,626],[1005,607],[1074,566],[1098,457],[1096,337],
         [1084,229],[1044,146],[983,96]],
       back:[[988,98],[1050,158],[1090,241],[1095,334],[1093,430]],
@@ -30,14 +31,14 @@
     {
       id:"west",label:"Western shoal",offshore:true,
       home:"Northwest waters",away:"Southwest waters",
-      start:[235,66],end:[164,572],depart:56,leave:186,pace:6.6,
+      start:[235,66],end:[164,572],depart:57,leave:189,pace:6.6,
       outbound:[[132,96],[59,165],[36,247],[58,351],[48,455],[71,527]],
       back:[[93,554],[44,483],[39,385],[46,286],[69,171],[112,117],[167,79]]
     },
     {
       id:"east",label:"Eastern shoal",offshore:true,
       home:"Outer Red Sea",away:"Southeast waters",
-      start:[856,49],end:[988,611],depart:23,leave:171,pace:7.1,
+      start:[856,49],end:[988,611],depart:23,leave:173,pace:7.1,
       outbound:[[949,61],[1044,118],[1095,230],[1115,342],[1104,476],[1085,563]],
       back:[[1051,598],[1094,532],[1096,429],[1092,339],[1085,236],[1042,141],[963,80]]
     }
