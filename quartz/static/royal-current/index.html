@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=16k">
+  <link rel="stylesheet" href="atlas.css?v=astral1">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -15,9 +15,10 @@
   <script defer src="migration.js?v=365"></script>
   <script defer src="conditions.js"></script>
   <script defer src="sea-view.js"></script>
-  <script defer src="timeline.js?v=follow"></script>
+  <script defer src="timeline.js?v=astral1"></script>
   <script defer src="chart.js?v=16k"></script>
-  <script defer src="atlas.js?v=16k"></script>
+  <script defer src="astral.js?v=astral1"></script>
+  <script defer src="atlas.js?v=astral1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -77,23 +78,30 @@
   </header>
   <main>
     <section id="sea" class="no-current" aria-label="Fathomgard sailing chart">
-      <img id="backdrop" src="assets/sea-16k/world.webp" alt="" draggable="false">
       <p id="chartError" role="alert" hidden>The map image couldn’t load. Refresh to try again.</p>
       <div id="world">
         <img id="chart" src="assets/sea-16k/world.webp" alt="Fathomgard" draggable="false" fetchpriority="high">
         <div id="tiles" aria-hidden="true"></div>
+        <div id="landmarks">
+          <a class="landmark" id="worldSpire" href="../../geography/world-spire.html" target="_blank" rel="noopener" draggable="false">
+            <span>The World Spire <svg aria-hidden="true"><use href="#link"/></svg></span>
+          </a>
+          <a class="landmark" id="maelstrom" href="../../geography/maelstrom.html" target="_blank" rel="noopener" draggable="false">
+            <span>The Maelstrom <svg aria-hidden="true"><use href="#link"/></svg></span>
+          </a>
+          <a class="landmark" id="orbitingCoral" href="../../geography/orbiting-coral.html" target="_blank" rel="noopener" draggable="false">
+            <span>Orbiting Coral <svg aria-hidden="true"><use href="#link"/></svg></span>
+          </a>
+        </div>
         <svg id="network" viewBox="0 0 1150 691" preserveAspectRatio="none" aria-hidden="true">
           <g id="weatherField"></g>
           <g id="places" text-anchor="middle">
-            <text x="606" y="341" class="major">Maelstrom</text>
             <text x="884" y="143" class="major">Red Sea</text>
             <text x="230" y="235">Verdant Straight</text>
             <text x="608" y="192">North Pass</text>
             <text x="610" y="464">South Pass</text>
-            <text x="146" y="489">Orbiting<tspan x="146" dy="1.13em">Coral</tspan></text>
             <text x="454" y="610">The Fangs</text>
-            <text x="923" y="251">World<tspan x="923" dy="1.13em">Needle</tspan></text>
-            <text x="712" y="671">Ice Giant Teeth</text>
+            <text id="iceGiantTeeth" x="712" y="650">Ice Giant Teeth</text>
           </g>
           <g id="paths"></g>
           <g id="highlight"></g>
@@ -166,6 +174,7 @@
         <div class="heading"><h2>Map layers</h2><button aria-label="Close layers" data-close><svg><use href="#exit"/></svg></button></div>
         <label><input type="checkbox" id="showNames" checked>Ship names</label>
         <label><input type="checkbox" id="showPlaces" checked>Place names</label>
+        <div id="locationList" aria-label="Landmark wiki pages"></div>
       </aside>
       <article id="details" class="panel" hidden>
         <button class="close" aria-label="Dismiss ship details" id="closeCard"><svg><use href="#exit"/></svg></button>
@@ -190,20 +199,26 @@
     </section>
   </main>
   <footer aria-label="Year timeline" data-mode="live">
-    <div class="readout">
+    <button id="timelineToggle" aria-controls="dateRow rewind yearRail forward" aria-label="Hide timeline" aria-expanded="true">
+      <svg aria-hidden="true"><use href="#calendar"/></svg><span id="foldDay"></span>
+      <svg class="chevron" aria-hidden="true"><use href="#arrow"/></svg>
+    </button>
+    <div class="readout" id="dateRow">
+      <button data-step="-1" aria-label="Previous day" title="Previous day">−1d</button>
       <span id="year">Year 729 NG</span>
       <strong id="day">Day 1</strong>
       <label class="real-date" title="Choose a date">
         <svg aria-hidden="true"><use href="#calendar"/></svg><span id="realLabel"></span>
         <input id="realDate" type="date" min="1826-01-01" max="2226-12-31" aria-label="Choose a real-world date">
       </label>
+      <button data-step="1" aria-label="Next day" title="Next day">+1d</button>
     </div>
-    <div class="steps reverse" role="group" aria-label="Rewind">
+    <div class="steps reverse" id="rewind" role="group" aria-label="Rewind">
       <button data-rate="-10" title="Rewind 10×" aria-label="Rewind 10×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
       <button data-rate="-5" title="Rewind 5×" aria-label="Rewind 5×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
       <button data-rate="-2" title="Rewind 2×" aria-label="Rewind 2×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
     </div>
-    <div class="timeline">
+    <div class="timeline" id="yearRail">
       <div class="ruler" aria-hidden="true"></div>
       <div class="rail" aria-hidden="true"></div>
       <div class="ticks" aria-hidden="true"></div>
@@ -211,7 +226,7 @@
       <button id="playback" aria-label="Continue from here at real-world speed"><svg aria-hidden="true"><use href="#clock"/></svg></button>
       <button id="today" aria-label="Return to today"><span>Today</span></button>
     </div>
-    <div class="steps ahead" role="group" aria-label="Fast-forward">
+    <div class="steps ahead" id="forward" role="group" aria-label="Fast-forward">
       <button data-rate="2" title="Fast-forward 2×" aria-label="Fast-forward 2×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
       <button data-rate="5" title="Fast-forward 5×" aria-label="Fast-forward 5×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
       <button data-rate="10" title="Fast-forward 10×" aria-label="Fast-forward 10×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>

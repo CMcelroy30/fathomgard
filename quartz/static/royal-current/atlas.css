@@ -56,26 +56,75 @@ nav button:hover, nav button[aria-expanded=true] { color: #ffdc93; background: #
 #full::before { content: ""; position: absolute; height: 20px; left: -4px; width: 1px; background: #f1dfad4d }
 main, #sea { position: absolute; inset: 0; overflow: hidden }
 #sea {
-  isolation: isolate; touch-action: none; user-select: none; background: #244b55;
+  isolation: isolate; touch-action: none; user-select: none; background: #010206;
 }
-#backdrop {
-  display: block; position: absolute; inset: -30px; z-index: -1; pointer-events: none;
-  width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover;
-  filter: blur(35px) brightness(.44) saturate(.78);
+#world.close-up #astralRim { display: none }
+/* Continue the ocean colour into the fade without stretching the chart itself. */
+#world:not(.close-up)::before {
+  content: ""; position: absolute; inset: -2.5% -1.5%; opacity: var(--rim);
+  background: url("assets/sea-16k/world.webp") center / 100% 100%;
+  filter: blur(6px);
 }
-#sea.filled #backdrop { display: none }
+#world:not(.close-up) :is(#chart,#tiles) {
+  --lip: rgb(0 0 0 / calc(1 - var(--rim)));
+  mask-image: linear-gradient(to right,var(--lip),black .55%,black 99.45%,var(--lip)),
+              linear-gradient(var(--lip),black .9%,black 99.1%,var(--lip));
+  mask-composite: intersect;
+}
+#astralRim { position: absolute; inset: -3.5% -2.1%; pointer-events: none; opacity: var(--rim,1) }
+#astralRim canvas { position: absolute; left: -6%; top: -10%; width: 112%; height: 120% }
+#astralRim img {
+  position: absolute; width: 16%; height: 26%; object-fit: fill;
+  mask-image: radial-gradient(circle at 0 0, black 48%, transparent 70%),
+              linear-gradient(to right,transparent,black 4%),
+              linear-gradient(transparent,black 4%);
+  mask-composite: intersect;
+}
 #chartError { position: absolute; top: var(--upper); width: 100%; text-align: center; z-index: 2 }
-#sea::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(#041d2866,transparent 15%,transparent 79%,#031c2666);
-  box-shadow: inset 0 0 50px #05253666; z-index: 1;
-}
 #sea.zoomed { cursor: grab }
 #sea.dragging { cursor: grabbing }
 #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none }
 #chart, #tiles, #network { position: absolute; width: 100%; height: 100%; inset: 0 }
 #tiles { overflow: hidden }
 #tiles img { position: absolute; display: block }
+#landmarks { position: absolute; inset: 0 }
+.landmark {
+  position: absolute; translate: -50% -50%; display: grid; place-content: center;
+  pointer-events: auto; border-radius: 50%; text-decoration: none;
+  max-width: min(400px,55vw); max-height: min(320px,48vh);
+  -webkit-tap-highlight-color: transparent;
+}
+#worldSpire { left: 83.6%; top: 34.5%; width: max(11%,155px); height: max(20%,110px) }
+#maelstrom { left: 53.2%; top: 51.5%; width: max(20%,180px); height: max(24%,120px) }
+#orbitingCoral { left: 14.5%; top: 68%; width: max(12%,146px); height: max(16%,108px) }
+.landmark span {
+  pointer-events: none; white-space: nowrap; display: inline-flex; align-items: center;
+  gap: 6px; padding: 12px 4px; opacity: 0; transition: opacity .22s ease;
+  color: #fff5d6; font: 600 clamp(16px,1.45vw,22px)/1.2 var(--serif);
+  letter-spacing: .04em; text-shadow: 0 2px 4px #010710, 0 1px 12px #010710, 0 0 2px #010710;
+  filter: drop-shadow(0 2px 3px #00121f);
+}
+.landmark svg, #locationList svg, #landmarkInfo svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2 }
+.landmark:focus-visible span { opacity: 1; pointer-events: auto }
+@media (hover: hover) {
+  #sea:not(.dragging) .landmark:hover span { opacity: 1; pointer-events: auto }
+}
+#sea.no-places #landmarks { display: none }
+#locationList { display: grid; border-top: 1px solid #ccb68147; margin-top: 6px; padding-top: 5px }
+#locationList a { color: #f1d59e; padding: 10px 2px; text-decoration: none; font: 16px var(--serif) }
+#locationList span { display: flex; align-items: center; justify-content: space-between; gap: 16px }
+#locationList a:hover { text-decoration: underline }
+#landmarkInfo {
+  position: absolute; left: 50%; translate: -50% 0; bottom: var(--lower); z-index: 4;
+  min-height: 44px; display: flex; align-items: center; padding: 0 16px; white-space: nowrap;
+  text-decoration: none; color: #ffe1a4; font: 600 17px var(--serif);
+}
+#landmarkInfo span { display: inline-flex; gap: 8px; align-items: center }
+@media (pointer: coarse), (max-width: 640px) {
+  #landmarks .landmark { min-width: 44px; min-height: 44px; width: 11%; height: 16% }
+  #landmarks #maelstrom { width: 19%; height: 23% }
+  .landmark span { font-size: 15px; letter-spacing: .02em }
+}
 #places { fill: #fffae5; font: italic var(--place-size,15px) var(--serif); letter-spacing: .1em; paint-order: stroke; stroke: #14323db8; stroke-width: .17em; stroke-linejoin: round }
 #places .major { font-style: normal; font-size: 1.27em; letter-spacing: .156em; text-transform: uppercase }
 #network path { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; fill: none }
@@ -181,6 +230,7 @@ footer {
 }
 footer :is(button,input,.real-date) { pointer-events: auto }
 footer button { text-shadow: inherit }
+#timelineToggle, [data-step] { display: none }
 .readout {
   position: absolute; top: 6px; left: 50%; translate: -50% 0; white-space: nowrap;
   height: 27px; display: flex; align-items: center; gap: 14px;
@@ -406,4 +456,51 @@ option { background: var(--deep) }
 @media (orientation:landscape), (min-width:641px) {
   #sea.following #details { max-width: calc(50% - var(--gutter) - 65px) }
 }
+/* Touch controls stay separate from the fast-forward and rewind arrows. */
+@media (pointer: coarse), (max-width: 760px) {
+  body { --floor: max(10px,env(safe-area-inset-bottom)); --bar: 108px }
+  footer { --axis: 61px }
+  #timelineToggle, [data-step] {
+    display: inline-flex; color: #ffe1a4; min-height: 40px; touch-action: manipulation;
+    font-size: 14px; font-weight: 600;
+  }
+  [data-step] { min-width: 42px }
+  #timelineToggle { position: absolute; right: 0; top: 0; width: 60px; z-index: 2 }
+  #timelineToggle .chevron { transform: rotate(90deg); width: 23px; height: 23px }
+  #timelineToggle[aria-expanded=true] :is(span,svg:first-child) { display: none }
+  .readout { height: 40px; top: 0 }
+  .steps button { width: 36px; min-height: 40px }
+}
+@media (max-width: 640px) and (min-height: 501px) {
+  body { --bar: 156px }
+  footer { display: flex; padding: 0; gap: 0; justify-content: space-between; align-items: flex-end }
+  .readout { width: 100%; justify-content: space-between; gap: 2px }
+  #yearRail { position: absolute; top: 42px; left: 45px; right: 48px; height: 68px; --axis: 24px }
+  .steps { position: static }
+  .steps button { width: clamp(38px,12vw,48px); height: 44px }
+  #timelineToggle { inset: auto auto 0 50%; translate: -50% 0; height: 44px }
+  #timelineToggle[aria-expanded=true]::before, #timelineToggle[aria-expanded=true]::after {
+    content: ""; height: 1px; width: 13px; background: var(--line);
+  }
+}
+@media (max-height: 500px) and (pointer: coarse), (max-height: 500px) and (max-width: 760px) {
+  body { --bar: 86px; --floor: max(5px,env(safe-area-inset-bottom)) }
+  footer { --axis: 50px }
+  .readout { height: 35px }
+  #timelineToggle { width: 40px }
+  .steps button { width: clamp(23px,6vw,35px); height: 36px }
+}
+@media (max-width: 415px) and (max-height: 500px) {
+  .readout { left: 0; translate: none; width: calc(100% - 48px); gap: 2px; justify-content: space-between }
+  #year { display: none }
+}
+body.timeline-closed { --bar: 44px }
+.timeline-closed footer > :not(#timelineToggle) { display: none }
+.timeline-closed #timelineToggle {
+  inset: auto auto 0 50%; translate: -50% 0; border-radius: 24px;
+  background: #08191ee6; border: 1px solid var(--line);
+  height: 44px; width: max-content; padding: 0 15px; white-space: nowrap;
+}
+.timeline-closed #timelineToggle .chevron { transform: rotate(-90deg); width: 18px }
+.timeline-closed footer[data-mode=playing] #timelineToggle { border-color: #ffda8a }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }

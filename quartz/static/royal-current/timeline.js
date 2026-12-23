@@ -32,6 +32,15 @@ const SailingTimeline = (() => {
     const get=id=>document.getElementById(id);
     const footer=document.querySelector("footer"), track=footer.querySelector(".timeline");
     const scrub=get("scrub"), thumb=get("playback"), today=get("today"), date=get("realDate");
+    const toggle=get("timelineToggle");
+    const mobile=matchMedia("(pointer: coarse), (max-width: 760px)");
+    function setExpanded(expanded) {
+      document.body.classList.toggle("timeline-closed",!expanded);
+      toggle.setAttribute("aria-expanded",String(expanded));
+      toggle.setAttribute("aria-label",expanded ? "Hide timeline" : "Show timeline");
+    }
+    toggle.onclick=()=>setExpanded(toggle.getAttribute("aria-expanded")!=="true");
+    mobile.addEventListener("change",()=>{if (!mobile.matches) setExpanded(true);});
     const arrows=Array.from(footer.querySelectorAll("[data-rate]"));
     const dateText=new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
     const at=day=>((day-1)/(YEAR-1)*100)+"%";
@@ -76,6 +85,7 @@ const SailingTimeline = (() => {
         const year=clock.epochYear+Math.floor(whole/YEAR);
         get("year").textContent="Year "+year+" NG";
         get("day").textContent="Day "+day;
+        get("foldDay").textContent="Day "+day;
         get("realLabel").textContent=dateText.format(stamp);
         date.value=new Date(stamp).toISOString().slice(0,10);
         scrub.value=day;
@@ -94,7 +104,7 @@ const SailingTimeline = (() => {
       const playing=mode==="playing";
       const label="Continue from here at real-world speed";
       thumb.setAttribute("aria-label",label);
-      thumb.title=label+" · Drag to change day";
+      thumb.title=label+" (Space) · Drag or use ← and → to change day";
       for (const arrow of arrows) {
         const r=Number(arrow.dataset.rate);
         const active=playing && r*rate>0 && Math.abs(r)<=Math.abs(rate);
@@ -140,10 +150,33 @@ const SailingTimeline = (() => {
     }
     today.onclick=live;
     thumb.onclick=realTimeHere;
+    thumb.setAttribute("aria-keyshortcuts","Space");
     scrub.oninput=()=>preview(Math.floor(elapsed/YEAR)*YEAR+Number(scrub.value)-1);
-    scrub.onkeydown=event=>{
-      if (event.key===" ") {event.preventDefault();realTimeHere();}
-    };
+    scrub.setAttribute("aria-keyshortcuts","ArrowLeft ArrowRight");
+    // Step the running voyage, including its fractional day. The range itself
+    // would stop at the ends of the year and reset the time to midnight.
+    function stepDay(delta) {
+      preview(elapsed+delta);
+    }
+    for (const button of footer.querySelectorAll("[data-step]")) {
+      button.onclick=()=>stepDay(Number(button.dataset.step));
+    }
+    document.addEventListener("keydown",event=>{
+      if (drag || event.defaultPrevented || event.isComposing ||
+          event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const target=event.target===document ? document.body : event.target;
+      if (target.isContentEditable || (target!==scrub && target.matches("input,select,textarea"))) return;
+      if (event.key==="ArrowLeft" || event.key==="ArrowRight") {
+        event.preventDefault();
+        stepDay(event.key==="ArrowLeft" ? -1 : 1);
+      } else if (event.key===" ") {
+        // A speed button stays focused after a click. Swallow its native Space
+        // activation so releasing the key cannot start playback again.
+        if (mode!=="playing" && target.closest("button,a[href]") && target!==thumb && !target.matches("[data-rate]")) return;
+        event.preventDefault();
+        realTimeHere();
+      }
+    });
     date.onchange=()=>{
       if (date.validity.valid && Number.isFinite(date.valueAsNumber)) preview(fromTime(date.valueAsNumber));
     };

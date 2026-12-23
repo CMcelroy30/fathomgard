@@ -16,6 +16,8 @@
   const { width, height, edges, ships } = window.ROYAL_ROUTES;
   const sea = byId("sea");
   const world = byId("world");
+  const params=new URLSearchParams(location.search);
+  let minZoom=1;
   const card = byId("details");
   const compactScreen = matchMedia("(max-width:640px) and (orientation:portrait)");
   const header = document.querySelector("header");
@@ -27,7 +29,7 @@
   };
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const mod = (value, divisor) => (value % divisor + divisor) % divisor;
-  const view = { zoom: 1, x: 0, y: 0, scale: 1, scaleY: 1, left: 0, top: 0 };
+  const view = { zoom: minZoom, x: 0, y: 0, scale: 1, scaleY: 1, left: 0, top: 0 };
   let selected = null;
   let pinned = false;
   let previousView = null;
@@ -121,9 +123,47 @@
     element.style.setProperty("--route", ship.color);
     element.style.setProperty("--tint", tint);
   }
+  const wikiBase="../../";
   function shipPage(ship) {
-    return new URL("../../factions/" + ship.page + ".html", location.href).href;
+    return new URL(wikiBase+"factions/"+ship.page+".html",location.href).href;
   }
+  // A marker remains a normal link for mouse and keyboard users. Touch
+  // reveals its name before navigating, and a drag or pinch never opens it.
+  let landmarkPress=null;
+  const landmarkInfo=document.createElement("a");
+  landmarkInfo.id="landmarkInfo";
+  landmarkInfo.className="tools";
+  landmarkInfo.target="_blank";
+  landmarkInfo.rel="noopener";
+  landmarkInfo.hidden=true;
+  sea.append(landmarkInfo);
+  function hideLandmark() {
+    landmarkInfo.hidden=true;
+    landmarkInfo.removeAttribute("href");
+  }
+  for (const link of document.querySelectorAll(".landmark")) {
+    link.href=wikiBase+"geography/"+link.getAttribute("href").split("/").pop();
+    link.setAttribute("aria-label",link.textContent.trim()+" · Open wiki page in a new tab");
+    const entry=link.cloneNode(true);
+    entry.removeAttribute("id");
+    entry.removeAttribute("class");
+    byId("locationList").append(entry);
+    link.addEventListener("click",event=>{
+      if (event.detail===0) return;
+      const press=landmarkPress;
+      landmarkPress=null;
+      if (press?.moved) { event.preventDefault(); return; }
+      if (press?.touch && landmarkInfo.href!==link.href) {
+        event.preventDefault();
+        landmarkInfo.replaceChildren(link.firstElementChild.cloneNode(true));
+        landmarkInfo.href=link.href;
+        landmarkInfo.hidden=false;
+      }
+    });
+  }
+  document.addEventListener("pointerdown",event=>{
+    if (!landmarkInfo.hidden && !event.target.closest("#landmarkInfo,.landmark")) hideLandmark();
+  });
   function showRoute(ship) {
     const highlight = byId("highlight");
     const active = new Set(ship.pos.lap.edges);
@@ -487,12 +527,14 @@
       ship.tag.classList.toggle("above", above);
       if (!ship.tag.hidden) labels.push({x, y:center, half});
     }
+    // At phone scale a 34px shift can put a name over a different region.
+    const shifts=view.scale<.5 ? [0] : [0,-34,34];
     for (const label of byId("places").children) {
       const box = label.getBBox();
       const left = view.left + box.x*view.scale;
       const top = view.top + box.y*view.scaleY;
       const right=left+box.width*view.scale, height=box.height*view.scaleY;
-      const shift=[0,-34,34].find(dy=>{
+      const shift=shifts.find(dy=>{
         const y=top+dy;
         if (y+height>lower || (y<upper && (left<logo.right || right>nav.left))) return false;
         if (right>zoom.left && y<zoom.bottom && y+height>zoom.top) return false;
@@ -535,9 +577,17 @@
   function fit() {
     upper=header.offsetTop+header.offsetHeight+10;
     lower=footer.offsetTop-10;
+    const baseWidth=fittedWidth();
+    // Keep the painting between navigation and calendar across orientation
+    // changes and as the timeline folds away.
+    const baseHeight=baseWidth*WorldChart.height/WorldChart.width;
+    const overviewZoom=clamp((lower-upper)/baseHeight,.4,.82);
+    if (view.zoom===minZoom) view.zoom=overviewZoom;
+    if (previousView?.zoom===minZoom) previousView.zoom=overviewZoom;
+    minZoom=overviewZoom;
     const limit=maxZoom();
-    view.zoom=clamp(view.zoom,1,limit);
-    const w=fittedWidth()*view.zoom, h=w*WorldChart.height/WorldChart.width;
+    view.zoom=clamp(view.zoom,minZoom,limit);
+    const w=baseWidth*view.zoom, h=w*WorldChart.height/WorldChart.width;
     view.scale=w/width;
     view.scaleY=h/height;
     if (pinned && view.zoom>1) trackShip();
@@ -547,12 +597,19 @@
     view.y=clamp(view.y,-edgeY,edgeY);
     view.left=(sea.clientWidth-w)/2+view.x;
     view.top=(sea.clientHeight-h)/2+view.y;
+    if (view.zoom<1) {
+      // Ease back to the window centre as zoom reaches the full-size view.
+      const weight=(1-view.zoom)/(1-minZoom);
+      view.top+=weight*(upper+lower-sea.clientHeight)/2;
+    }
     world.style.width = w+"px";
     world.style.height = h+"px";
     world.style.transform = "translate("+view.left+"px,"+view.top+"px)";
     byId("zoomIn").disabled = view.zoom>=limit;
-    byId("zoomOut").disabled = view.zoom<=1;
-    sea.classList.toggle("filled",w>=sea.clientWidth && h>=sea.clientHeight);
+    byId("zoomOut").disabled = view.zoom<=minZoom;
+    // Clear the decorative rim as the player zooms in to inspect the coast.
+    world.style.setProperty("--rim",clamp((1.5-view.zoom)/.5,0,1));
+    world.classList.toggle("close-up",view.zoom>=1.5);
     sea.classList.toggle("zoomed",view.zoom>1);
     world.style.setProperty("--place-size",clamp(15*view.scale,10,22)/view.scale+"px");
     WorldChart.draw(view.left,view.top,w,h,sea.clientWidth,sea.clientHeight);
@@ -560,9 +617,9 @@
     placeMarkers();
     locateCard();
   }
-  function zoomAt(factor, x=sea.clientWidth/2, y=sea.clientHeight/2) {
+  function zoomTo(target, x=sea.clientWidth/2, y=sea.clientHeight/2) {
     finishMove();
-    const zoom=clamp(view.zoom*factor,1,maxZoom());
+    const zoom=clamp(target,minZoom,maxZoom());
     const ratio=zoom/view.zoom;
     if (!pinned) {
       view.x = view.x*ratio+(x-sea.clientWidth/2)*(1-ratio);
@@ -571,11 +628,12 @@
     view.zoom = zoom;
     fit();
   }
-  byId("zoomIn").onclick = () => zoomAt(1.5);
-  byId("zoomOut").onclick = () => zoomAt(1/1.5);
+  // Keep the exact fitted view as a stop between the buffer and close-ups.
+  byId("zoomIn").onclick = () => zoomTo(view.zoom<1 ? 1 : view.zoom*1.5);
+  byId("zoomOut").onclick = () => zoomTo(view.zoom>1 ? Math.max(1,view.zoom/1.5) : minZoom);
   byId("reset").onclick=()=>{
     finishMove();
-    view.zoom=1;
+    view.zoom=minZoom;
     view.x=view.y=0;
     fit();
   };
@@ -583,7 +641,7 @@
     if (event.target.closest(".panel")) return;
     event.preventDefault();
     const box = sea.getBoundingClientRect();
-    zoomAt(Math.exp(-event.deltaY*.0016),event.clientX-box.left,event.clientY-box.top);
+    zoomTo(view.zoom*Math.exp(-event.deltaY*.0016),event.clientX-box.left,event.clientY-box.top);
   },{passive:false});
   const pointers = new Map();
   let waterTap=null;
@@ -593,21 +651,34 @@
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)};
   }
   sea.onpointerdown = event => {
-    if (event.target.closest("a,button,.panel,#signs") || event.button!==0) return;
+    const landmark=event.target.closest(".landmark");
+    if (event.button!==0 || (!landmark && event.target.closest("a,button,.panel,#signs"))) return;
+    if (pointers.size) {
+      if (landmarkPress) landmarkPress.moved=true;
+    } else {
+      landmarkPress=landmark && {touch:event.pointerType==="touch",x:event.clientX,y:event.clientY,moved:false};
+    }
     // A second finger turns a potential tap into a pinch. Wait for release
     // before leaving follow mode so the gesture can zoom around the ship.
-    if (pinned && event.pointerType==="touch") {
+    if (landmark) {
+      waterTap=null;
+    } else if (pinned && event.pointerType==="touch") {
       waterTap=pointers.size ? null : {id:event.pointerId,x:event.clientX,y:event.clientY};
     } else {
       dismiss();
     }
     closeMenus();
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
-    sea.setPointerCapture(event.pointerId);
-    if (view.zoom>1 && !pinned) sea.classList.add("dragging");
+    (landmark || sea).setPointerCapture(event.pointerId);
+    if (view.zoom>1 && !pinned && !landmark) sea.classList.add("dragging");
   };
   sea.onpointermove = event => {
     if (pointers.has(event.pointerId)) {
+      if (landmarkPress && !landmarkPress.moved) {
+        if (Math.hypot(event.clientX-landmarkPress.x,event.clientY-landmarkPress.y)<6) return;
+        landmarkPress.moved=true;
+        if (view.zoom>1 && !pinned) sea.classList.add("dragging");
+      }
       const before = gesture();
       pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
       const after = gesture();
@@ -618,7 +689,7 @@
       }
       if (before.distance) {
         const box = sea.getBoundingClientRect();
-        zoomAt(after.distance/before.distance,after.x-box.left,after.y-box.top);
+        zoomTo(view.zoom*after.distance/before.distance,after.x-box.left,after.y-box.top);
       } else if (!pinned) fit();
       return;
     }
@@ -642,7 +713,11 @@
     if (event.pointerType==="mouse" && !pinned && !layers.active && !card.contains(event.relatedTarget)) dismiss();
   };
   document.addEventListener("keydown", event => {
-    if (event.key==="Escape") { dismiss(); closeMenus(); }
+    if (event.key==="Escape") {
+      hideLandmark();
+      dismiss();
+      closeMenus();
+    }
   });
 
   function render(days) {
@@ -710,7 +785,6 @@
   };
   // A saved encounter can be opened directly from a session note. With no
   // date in the URL the atlas always opens live.
-  const params=new URLSearchParams(location.search);
   const startYear=Number(params.get("year") ?? clock.epochYear), startDay=Number(params.get("day"));
   // Older session links counted from Year 1. Keep them on the same voyage day.
   const yearOffset=startYear-(Math.abs(startYear)<200 ? 1 : clock.epochYear);
