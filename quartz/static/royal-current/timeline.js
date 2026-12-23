@@ -42,7 +42,8 @@ const SailingTimeline = (() => {
       track.querySelector(".ticks").append(label);
       return {label,day};
     });
-    let mode,rate=1,frame,lastFrame,elapsed=0,lastRealDate,liveDay,drag,dragged=false;
+    let mode,rate=0,frame,lastFrame,elapsed=0,lastRealDate,liveDay,drag;
+    let offsetMs=0;
     function markToday(now=nowDays()) {
       const day=mod(Math.floor(now),YEAR)+1;
       if (day===liveDay) return;
@@ -65,9 +66,12 @@ const SailingTimeline = (() => {
     }
     new ResizeObserver(placeTicks).observe(track);
     function show(days) {
-      elapsed=days;
+      // Use one timestamp for the day, date and pointer. Frame increments
+      // can otherwise land a fraction of a millisecond before midnight.
+      const instant=Math.round(realTime(days));
+      elapsed=days=fromTime(instant);
       const whole=Math.floor(days), day=mod(whole,YEAR)+1;
-      const stamp=Math.floor(realTime(days)/DAY)*DAY;
+      const stamp=Math.floor(instant/DAY)*DAY;
       if (stamp!==lastRealDate) {
         const year=clock.epochYear+Math.floor(whole/YEAR);
         get("year").textContent="Year "+year+" NG";
@@ -78,22 +82,20 @@ const SailingTimeline = (() => {
         scrub.setAttribute("aria-valuetext","Day "+day+" of 365, year "+year+" NG, "+dateText.format(stamp));
         lastRealDate=stamp;
       }
-      // Interpolate between ticks during playback while keeping the last day on the rail.
-      const progress=mode==="playing" ? Math.min(YEAR,day+days-whole) : day;
+      // Keep the exact position between days when switching back to real time.
+      const progress=Math.min(YEAR,day+days-whole);
       track.style.setProperty("--at",at(progress));
       render(days);
     }
-    function setMode(next) {
+    function setMode(next, speed=0) {
       cancelAnimationFrame(frame);
+      rate=speed;
       mode=footer.dataset.mode=next;
       const playing=mode==="playing";
-      const action=playing ? "Pause" : "Play";
-      const direction=rate<0 ? "backward" : "forward";
-      const label=action+" "+direction+" at "+Math.abs(rate)+"×";
-      thumb.querySelector("use").setAttribute("href",playing ? "#pause" : "#play");
+      const label="Continue from here at real-world speed";
       thumb.setAttribute("aria-label",label);
       thumb.title=label+" · Drag to change day";
-      get("motion").textContent=playing ? (rate<0 ? "−" : "")+Math.abs(rate)+"×" : mode==="live" ? "Live" : "Paused";
+      get("motion").textContent=playing ? (rate<0 ? "−" : "")+Math.abs(rate)+"×" : mode==="live" ? "Live" : "Real time";
       for (const arrow of arrows) {
         const r=Number(arrow.dataset.rate);
         const active=playing && r*rate>0 && Math.abs(r)<=Math.abs(rate);
@@ -114,17 +116,17 @@ const SailingTimeline = (() => {
       frame=requestAnimationFrame(tick);
     }
     function preview(days) {
-      if (mode!=="paused") setMode("paused");
+      // A chosen moment is its own running clock. Use elapsed wall time so it
+      // keeps advancing even if the tab sleeps or the browser throttles timers.
+      offsetMs=realTime(days)-Date.now();
+      if (mode!=="realtime") setMode("realtime");
       show(days);
     }
-    function toggle() {
-      if (mode==="playing") {
-        advance(performance.now());
-        preview(elapsed);
-      } else setMode("playing");
+    function realTimeHere() {
+      if (mode==="playing") preview(elapsed);
     }
     function live() {
-      rate=1;
+      offsetMs=0;
       setMode("live");
       const now=nowDays();
       markToday(now);
@@ -133,54 +135,48 @@ const SailingTimeline = (() => {
     for (const arrow of arrows) {
       arrow.onclick=()=>{
         if (mode==="playing") advance(performance.now());
-        rate=Number(arrow.dataset.rate);
-        setMode("playing");
+        else refresh();
+        setMode("playing",Number(arrow.dataset.rate));
       };
     }
     today.onclick=live;
-    thumb.onclick=e=>{
-      if (!e.detail || !dragged) toggle();
-    };
+    thumb.onclick=realTimeHere;
     scrub.oninput=()=>preview(Math.floor(elapsed/YEAR)*YEAR+Number(scrub.value)-1);
     scrub.onkeydown=event=>{
-      if (event.key===" ") {event.preventDefault();if(!event.repeat) toggle();}
+      if (event.key===" ") {event.preventDefault();realTimeHere();}
     };
     date.onchange=()=>{
       if (date.validity.valid && Number.isFinite(date.valueAsNumber)) preview(fromTime(date.valueAsNumber));
     };
 
-    // The thumb is both a button and a grab handle. Freeze it at pointer-down
-    // so a fast-moving handle can't slip out from under a click.
+    // Leave fast motion on contact, before the handle can slide out of reach.
     thumb.onpointerdown=e=>{
       if (e.button!==0 || drag) return;
-      dragged=false;
-      const wasPlaying=mode==="playing";
-      if (wasPlaying) { advance(performance.now()); cancelAnimationFrame(frame); }
-      drag={id:e.pointerId,x:e.clientX,initial:elapsed,wasPlaying};
+      realTimeHere();
+      drag={id:e.pointerId,x:e.clientX,initial:elapsed,moved:false};
       thumb.setPointerCapture(e.pointerId);
     };
     thumb.onpointermove=e=>{
       if (!drag || drag.id!==e.pointerId) return;
       const dx=e.clientX-drag.x;
-      if (!dragged && Math.abs(dx)<4) return;
-      dragged=true;
+      if (!drag.moved && Math.abs(dx)<4) return;
+      drag.moved=true;
       const year=Math.floor(drag.initial/YEAR)*YEAR;
-      const day=Math.round(drag.initial-year+dx/track.clientWidth*(YEAR-1));
-      preview(year+Math.max(0,Math.min(YEAR-1,day)));
+      const day=Math.round(Math.min(YEAR-1,drag.initial-year)+dx/track.clientWidth*(YEAR-1));
+      drag.target=year+Math.max(0,Math.min(YEAR-1,day));
+      preview(drag.target);
     };
-    thumb.onpointerup=thumb.onpointercancel=e=>{
+    thumb.onpointerup=thumb.onpointercancel=thumb.onlostpointercapture=e=>{
       if (!drag || drag.id!==e.pointerId) return;
-      if (!dragged && drag.wasPlaying) {
-        lastFrame=performance.now();
-        frame=requestAnimationFrame(tick);
-      }
+      if (drag.moved) preview(drag.target);
       drag=null;
     };
     function refresh() {
       if (document.hidden) return;
       const now=nowDays();
       markToday(now);
-      if (mode==="live" && !drag) show(now);
+      if (mode==="live") show(now);
+      if (mode==="realtime") show(fromTime(Date.now()+offsetMs));
     }
     document.addEventListener("visibilitychange",()=>{lastFrame=performance.now(); refresh()});
     setInterval(refresh,1000);

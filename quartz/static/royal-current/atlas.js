@@ -34,7 +34,7 @@
   let hoverPoint = null;
   let elapsed = 0;
   let upper=0, lower=0;
-  let fillWindow=true;
+  let overview=false;
   // The circuit sheet repeats the same painting. Render unobstructed regions
   // from those panels so the live paths can be switched off independently.
   const sheet = new Image();
@@ -441,6 +441,18 @@
   }
 
   function centerOn(ship) {
+    if (overview && !ship.offscreen) return;
+    // A ship near a map edge needs enough water between it and the
+    // controls. Zoom just enough to reveal it without panning off the map.
+    if (ship.offscreen) {
+      overview=false;
+      updateFitLabel();
+      const {x,y}=ship.pos;
+      const scale=Math.max(view.scale,42/(x-trim),42/(width-x-trim),(upper+30)/(y-trim),
+        (sea.clientHeight-lower+30)/(height-y-trim));
+      view.zoom=clamp(scale/coverScale(),1,6);
+      view.scale=coverScale()*view.zoom;
+    }
     view.x = (width/2-ship.pos.x)*view.scale;
     view.y = (height/2-ship.pos.y)*view.scale + (upper+lower-sea.clientHeight)/2;
     fit();
@@ -519,6 +531,8 @@
       const right=left+box.width*view.scale, height=box.height*view.scale;
       const shift=[0,-34,34].find(dy=>{
         const y=top+dy;
+        if (y+height>lower || (y<upper && (left<logo.right || right>nav.left))) return false;
+        if (right>zoom.left && y<zoom.bottom && y+height>zoom.top) return false;
         return !ships.some(({sx,sy}) => sx>=left-40 && sx<=right+40 &&
             sy>=y-margin-20 && sy<=y+height+margin) &&
           !layers.symbols.some(p=>{
@@ -531,47 +545,58 @@
       else label.removeAttribute("transform");
     }
   }
+  // Keep the thin printed edge of the reference sheet outside the viewport.
+  const trim=3;
+  function coverScale() {
+    return Math.max(sea.clientWidth/(width-2*trim),sea.clientHeight/(height-2*trim));
+  }
   function fit() {
     upper=header.offsetTop+header.offsetHeight+10;
     lower=footer.offsetTop-10;
-    const overview=Math.min((sea.clientWidth-12)/width,Math.max(80,lower-upper)/height);
-    const cover=Math.max(sea.clientWidth/width,sea.clientHeight/height);
-    if (fillWindow) view.zoom=cover/overview;
-    view.scale = overview*view.zoom;
+    // Only an explicit whole-world overview can shrink below the window.
+    view.scale = overview
+      ? Math.min((sea.clientWidth-12)/width,Math.max(80,lower-upper)/height)
+      : coverScale()*view.zoom;
     byId("waterBands").style.setProperty("--bandWidth",14/view.scale+"px");
     const w = width*view.scale, h = height*view.scale;
-    // Allow panning a ship out from beneath the floating controls.
-    const edgeX=Math.max(0,(w-sea.clientWidth)/2+(view.zoom>1 ? 90 : 0));
-    const edgeY=Math.max(0,(h-(lower-upper))/2);
+    const edgeX=Math.max(0,(w-sea.clientWidth)/2-trim*view.scale);
+    const edgeY=Math.max(0,(h-sea.clientHeight)/2-trim*view.scale);
     view.x=clamp(view.x,-edgeX,edgeX);
     view.y=clamp(view.y,-edgeY,edgeY);
     view.left=(sea.clientWidth-w)/2+view.x;
-    const room=Math.max(0,(sea.clientHeight-h)/2);
-    view.top=(sea.clientHeight-h)/2+view.y+clamp((upper+lower-sea.clientHeight)/2,-room,room);
+    view.top=overview ? (upper+lower-h)/2 : (sea.clientHeight-h)/2+view.y;
     world.style.width = w+"px";
     world.style.height = h+"px";
     world.style.transform = "translate("+view.left+"px,"+view.top+"px)";
-    byId("zoomIn").disabled = view.zoom>=Math.max(6,cover/overview*1.5);
+    byId("zoomIn").disabled = view.zoom>=6;
     byId("zoomOut").disabled = view.zoom<=1;
-    sea.classList.toggle("zoomed",view.zoom>1);
+    sea.classList.toggle("overview",overview);
+    sea.classList.toggle("zoomed",!overview);
     layers.draw(elapsed,view.scale);
     placeMarkers();
     locateCard();
   }
   function zoomAt(factor, x=sea.clientWidth/2, y=sea.clientHeight/2) {
-    fillWindow=false;
-    const coverZoom=Math.max(sea.clientWidth/width,sea.clientHeight/height)*view.zoom/view.scale;
-    const zoom=clamp(view.zoom*factor,1,Math.max(6,coverZoom*1.5));
-    const ratio = zoom / view.zoom;
+    if (overview && factor<=1) return;
+    const zoom=overview ? 1 : clamp(view.zoom*factor,1,6);
+    const ratio=coverScale()*zoom/view.scale;
+    overview=false;
     view.x = view.x*ratio+(x-sea.clientWidth/2)*(1-ratio);
     view.y = view.y*ratio+(y-sea.clientHeight/2)*(1-ratio);
     view.zoom = zoom;
+    updateFitLabel();
     fit();
   }
   byId("zoomIn").onclick = () => zoomAt(1.5);
   byId("zoomOut").onclick = () => zoomAt(1/1.5);
+  function updateFitLabel() {
+    const reset=byId("reset");
+    reset.title=overview ? "Fill window" : "Fit whole map";
+    reset.setAttribute("aria-label",reset.title);
+  }
   byId("reset").onclick=()=>{
-    fillWindow=false;
+    overview=!overview;
+    updateFitLabel();
     view.zoom=1;
     view.x=view.y=0;
     fit();
@@ -594,7 +619,7 @@
     closeMenus();
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     sea.setPointerCapture(event.pointerId);
-    if (view.zoom>1) sea.classList.add("dragging");
+    if (!overview) sea.classList.add("dragging");
   };
   sea.onpointermove = event => {
     if (pointers.has(event.pointerId)) {
