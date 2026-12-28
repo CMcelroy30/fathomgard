@@ -24,7 +24,9 @@
   const compactScreen = matchMedia("(max-width:640px) and (orientation:portrait)");
   const header = document.querySelector("header");
   const footer = document.querySelector("footer");
-  const mapOverlays = [byId("markers"),card,footer];
+  const roster=byId("roster");
+  const zoomTools=document.querySelector(".zoom");
+  const mapOverlays = [header,footer,byId("markers"),card,roster,byId("seaNote"),byId("credit"),ink];
   let overlayFade=0;
   const svg = (type, attrs) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", type);
@@ -37,7 +39,6 @@
   const view = { zoom: minZoom, autoZoom: true, x: 0, y: 0, scale: 1, scaleY: 1, left: 0, top: 0 };
   let selected = null;
   let pinned = false;
-  let previousView = null;
   let focusMove = null;
   let focusFrame;
   let zoomMotion=null, zoomFrame;
@@ -46,12 +47,6 @@
   let hoverPoint = null;
   let elapsed = 0;
   let upper=0, lower=0;
-  function changeLayers() {
-    sea.classList.toggle("no-places", !byId("showPlaces").checked);
-    sea.classList.toggle("no-names", !byId("showNames").checked);
-    fit();
-  }
-  byId("layerPanel").addEventListener("change", changeLayers);
 
   // All laps reference this one set of measured, directed SVG paths.
   for (const d of Object.values(edges)) {
@@ -86,7 +81,7 @@
   function selectField(id) {
     const close=layers.active===id;
     dismiss();
-    closeMenus();
+    closeRoster();
     if (!close) {
       layers.choose(id);
       layers.draw(elapsed,view.scale);
@@ -96,7 +91,6 @@
   function updateLayers() {
     byId("credit").hidden=byId("weatherInfo").hidden=!showWeather.checked;
     byId("fishInfo").hidden=!showFish.checked;
-    byId("conditions").classList.toggle("layersOn",showWeather.checked||showFish.checked);
     layers.draw(elapsed,view.scale);
     if (ships[0].pos) placeMarkers();
   }
@@ -152,15 +146,14 @@
       if(event.detail && moved)return;
       flyPortal(place,true,event.detail===0);
     };
-    // Glasswater has two entrances but only one link and close control.
-    if(place.close.onclick)continue;
+    // Both Glasswater entrances share a single wiki link.
     const wiki=place.bar.querySelector("a");
+    if(wiki.hasAttribute("href"))continue;
     wiki.href=wikiBase+"geography/"+(place.article||place.slug)+".html";
     wiki.addEventListener("click",event=>{
       if(event.detail && landmarkPress?.moved)event.preventDefault();
       landmarkPress=null;
     });
-    place.close.onclick=event=>flyPortal(portals.active||place,false,event.detail===0);
   }
   // The ice extends across almost the entire chart. At close zoom the middle
   // of that band can be off screen, so label the stretch under the pointer.
@@ -254,7 +247,7 @@
     if (pinned) {
       // Dock the card so its controls stay still as the terrain moves.
       // Leave the zoom tools accessible when the ship is on the west edge.
-      const right=sea.clientWidth-w-document.querySelector(".zoom").offsetWidth-header.offsetLeft-10;
+      const right=sea.clientWidth-w-zoomTools.offsetWidth-header.offsetLeft-10;
       const left=header.offsetLeft;
       let x=card.classList.contains("east") ? right : left;
       if (sx<left+w+36) x=right;
@@ -296,6 +289,7 @@
     card.style.top = best.y+"px";
   }
   function dismiss({switching=false}={}) {
+    const wasFollowing = pinned;
     if (layers.active) layers.choose(null);
     selected?.node.classList.remove("active");
     selected?.node.setAttribute("aria-pressed","false");
@@ -306,22 +300,20 @@
     card.classList.remove("east");
     byId("highlight").replaceChildren();
     card.hidden = true;
-    if (previousView) {
+    if (wasFollowing) {
+      // Release the camera exactly where the ship and the player's zoom left it.
       stopZoom();
       finishMove();
-      if (switching) return;
-      Object.assign(view,previousView);
-      previousView=null;
-      fit();
+      if (!switching) fit();
     }
   }
   function inspect(ship, pin, point) {
     if (selected === ship && (!pin || pinned)) {
-      if (pin) closeMenus();
+      if (pin) closeRoster();
       return;
     }
     dismiss({switching:pin});
-    closeMenus();
+    closeRoster();
     pinned = pin;
     selected = ship;
     hoverPoint = point;
@@ -341,24 +333,17 @@
       follow();
     } else locateCard();
   }
-  function closeMenus() {
-    for (const [button, panel] of menus) {
-      byId(panel).hidden = true;
-      byId(button).setAttribute("aria-expanded","false");
-    }
+  function closeRoster() {
+    roster.hidden=true;
+    byId("fleet").setAttribute("aria-expanded","false");
   }
-  const menus = [["fleet","roster"],["layersButton","layerPanel"],["conditions","weatherPanel"]];
-  for (const [button,panel] of menus) {
-    byId(button).onclick = () => {
-      const open = byId(panel).hidden;
-      // Keep the current camera when switching ships through the roster.
-      if (button!=="fleet" || !pinned) dismiss();
-      closeMenus();
-      byId(panel).hidden = !open;
-      byId(button).setAttribute("aria-expanded",String(open));
-    };
-    byId(panel).querySelector("[data-close]").onclick = closeMenus;
-  }
+  byId("fleet").onclick = () => {
+    if(!roster.hidden)return closeRoster();
+    if(!pinned)dismiss();
+    roster.hidden=false;
+    byId("fleet").setAttribute("aria-expanded","true");
+  };
+  roster.querySelector("[data-close]").onclick=closeRoster;
   byId("closeCard").onclick = dismiss;
   byId("current").onclick = () => {
     const hidden = sea.classList.toggle("no-current");
@@ -367,6 +352,7 @@
   const full = byId("full");
   if (!document.fullscreenEnabled) full.hidden = true;
   full.onclick = async () => {
+    closeRoster();
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
   };
@@ -389,7 +375,7 @@
     ship.tag.textContent = ship.name;
     styleShip(marker, ship);
     marker.onpointerenter = event => {
-      if (event.pointerType === "mouse" && !zoomMotion && !pointers.size && !menus.some(([,panel])=>!byId(panel).hidden)) {
+      if (event.pointerType === "mouse" && !zoomMotion && !pointers.size && roster.hidden) {
         if (!pinned && !layers.active) inspect(ship, false, {x:event.clientX,y:event.clientY});
       }
     };
@@ -424,10 +410,6 @@
   }
   function follow() {
     stopZoom();
-    // Switching directly between ships keeps the original free camera.
-    if (!previousView) {
-      previousView={x:view.x,y:view.y,zoom:view.zoom,autoZoom:view.autoZoom};
-    }
     sea.classList.add("following");
     if (view.zoom>1 && !reduceMotion.matches) {
       focusMove={start:performance.now(),x:view.x,y:view.y};
@@ -450,7 +432,7 @@
     const inset=margin+5;
     const widthPx=sea.clientWidth;
     const bottom=sea.clientHeight-inset;
-    const zoom=document.querySelector(".zoom").getBoundingClientRect();
+    const zoom=zoomTools.getBoundingClientRect();
     const nav=document.querySelector("nav").getBoundingClientRect();
     const logo=header.querySelector(".brand").getBoundingClientRect();
     // When the chart fills a narrow or wide window, keep a directional
@@ -507,7 +489,7 @@
     const labels = [];
     // Keep the center of a landmark tappable when a ship sails past it.
     // The ship itself still takes priority, as it does over the rest of the map.
-    const entrances = byId("showPlaces").checked && !portals.active
+    const entrances = !portals.active
       ? portals.places.map(p=>portals.project(view.left+width*view.scale*p.x,view.top+height*view.scaleY*p.y))
       : [];
     for (const ship of ships) {
@@ -577,7 +559,7 @@
   function maxZoom() {
     // Let an open portal extend past the painting's native resolution.
     // When panning back to open water keep the current view until zoom-out.
-    if(!pinned && portals.active && byId("showPlaces").checked)
+    if(!pinned && portals.active)
       return portals.zoomLimit(upper,lower)/fittedWidth();
     return Math.max(view.zoom,WorldChart.width/fittedWidth());
   }
@@ -606,13 +588,11 @@
     const baseHeight=baseWidth*WorldChart.height/WorldChart.width;
     const overviewZoom=clamp((lower-upper)/baseHeight,.4,.82);
     // Only the opening view follows device orientation. A manual zoom or
-    // reset survives rotation, including the free camera saved during follow.
+    // reset survives rotation.
     const portrait=compactScreen.matches;
     const openingZoom=portrait ? 1.3 : overviewZoom;
     if (view.autoZoom) view.zoom=openingZoom;
     else if (view.zoom===minZoom) view.zoom=overviewZoom;
-    if (previousView?.autoZoom) previousView.zoom=openingZoom;
-    else if (previousView?.zoom===minZoom) previousView.zoom=overviewZoom;
     if (portalReturn?.zoom===minZoom) portalReturn.zoom=overviewZoom;
     minZoom=overviewZoom;
     const limit=maxZoom();
@@ -640,8 +620,7 @@
     ink.style.width = world.style.width = w+"px";
     ink.style.height = world.style.height = h+"px";
     const wasOpen=portals.active;
-    const viewPortals=!pinned && byId("showPlaces").checked;
-    portals.update(view.left,view.top,w,h,upper,lower,viewPortals,zoomMotion?.flight,portalAim);
+    portals.update(view.left,view.top,w,h,upper,lower,!pinned,zoomMotion?.flight,portalAim);
     if(overlayFade!==portals.immersion){
       overlayFade=portals.immersion;
       // Keep the timeline's layout and clock intact. Let drags and pinches
@@ -650,7 +629,11 @@
         overlay.style.opacity=1-overlayFade;
         overlay.inert=overlayFade>.9;
       }
-      if(overlayFade>.9 && selected && !pinned)dismiss();
+      if(overlayFade>.9){
+        if(selected && !pinned)dismiss();
+        if(!roster.hidden)closeRoster();
+      }
+      updateZoomTools();
     }
     if(!portals.active && wasOpen && !pinned && !zoomMotion?.flight)portalReturn=null;
     if(portals.active && !wasOpen)hideLandmark();
@@ -694,7 +677,7 @@
   function flyPortal(place,enter,keyboard=false) {
     stopZoom();
     dismiss();
-    closeMenus();
+    closeRoster();
     hideLandmark();
     const from={zoom:view.zoom,x:view.x,y:view.y,autoZoom:view.autoZoom};
     let dest;
@@ -734,7 +717,7 @@
       if(t<1)zoomFrame=requestAnimationFrame(zoomTick);
       else {
         zoomMotion=null;
-        if(keyboard)(enter?m.flight.place.close:m.flight.place.button).focus({preventScroll:true});
+        if(keyboard)(enter?m.flight.place.bar.querySelector("a"):m.flight.place.button).focus({preventScroll:true});
       }
       return;
     }
@@ -772,7 +755,7 @@
   }
   const intendedZoom=()=>zoomMotion?.to ?? view.zoom;
   function aimAtPortal(x,y) {
-    if(pinned || !byId("showPlaces").checked)return;
+    if(pinned)return;
     if(portals.zoomAnchor(x,y)){
       portalAim=null;
       return;
@@ -814,9 +797,30 @@
     }
     zoomTo(zoom,center?.x,center?.y);
   }
-  byId("zoomIn").onclick = () => zoomStep(intendedZoom()<1 ? 1 : intendedZoom()*1.5);
-  byId("zoomOut").onclick = () => zoomStep(intendedZoom()>1 ? Math.max(1,intendedZoom()/1.5) : minZoom);
+  function zoomIn() { zoomStep(intendedZoom()<1 ? 1 : intendedZoom()*1.5); }
+  function zoomOut() { zoomStep(intendedZoom()>1 ? Math.max(1,intendedZoom()/1.5) : minZoom); }
+  byId("zoomIn").onclick=zoomIn;
+  byId("zoomOut").onclick=zoomOut;
   byId("reset").onclick=()=>zoomTo(minZoom);
+  // Keep a way out for people without a wheel or pinch gesture. A tap
+  // or a return to the zoom strip briefly reveals only those buttons.
+  let zoomReveal;
+  function updateZoomTools() {
+    if(overlayFade===0 && zoomReveal){
+      clearTimeout(zoomReveal);
+      zoomReveal=null;
+    }
+    zoomTools.style.opacity=zoomReveal ? 1 : 1-overlayFade;
+    zoomTools.inert=!zoomReveal && overlayFade>.9;
+  }
+  function revealZoomTools() {
+    clearTimeout(zoomReveal);
+    zoomReveal=setTimeout(()=>{
+      zoomReveal=null;
+      updateZoomTools();
+    },2400);
+    updateZoomTools();
+  }
   sea.addEventListener("wheel", event => {
     if (event.target.closest(".panel")) return;
     event.preventDefault();
@@ -847,12 +851,12 @@
     // before leaving follow mode so the gesture can zoom around the ship.
     if (landmark) {
       waterTap=null;
-    } else if (pinned && event.pointerType==="touch") {
+    } else if (overlayFade>.9 || (pinned && event.pointerType==="touch")) {
       waterTap=pointers.size ? null : {id:event.pointerId,x:event.clientX,y:event.clientY};
     } else {
       dismiss();
     }
-    closeMenus();
+    closeRoster();
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     if(pointers.size===2) {
       const mid=gesture();
@@ -885,6 +889,11 @@
       } else if (!pinned) fit();
       return;
     }
+    if(overlayFade>.9 && event.pointerType==="mouse" && !event.buttons){
+      const zone=zoomTools.getBoundingClientRect();
+      if(event.clientX>=zone.left-14 && event.clientY>=zone.top-14 && event.clientY<=zone.bottom+14)
+        revealZoomTools();
+    }
     if (!selected || pinned || !hoverPoint || event.pointerType!=="mouse") return;
     if (card.contains(event.target) || selected.node.contains(event.target)) return;
     const moved = Math.hypot(event.clientX-hoverPoint.x,event.clientY-hoverPoint.y);
@@ -898,7 +907,10 @@
   sea.onpointerup = sea.onpointercancel = event => {
     pointers.delete(event.pointerId);
     portalAim=null;
-    if (event.type==="pointerup" && waterTap?.id===event.pointerId && pinned) dismiss();
+    if(event.type==="pointerup" && waterTap?.id===event.pointerId){
+      if(pinned)dismiss();
+      else if(overlayFade>.9)revealZoomTools();
+    }
     waterTap=null;
     if (!pointers.size) sea.classList.remove("dragging");
   };
@@ -906,16 +918,22 @@
     if (event.pointerType==="mouse" && !pinned && !layers.active && !card.contains(event.relatedTarget)) dismiss();
   };
   document.addEventListener("keydown", event => {
+    if(!event.ctrlKey && !event.metaKey && !event.altKey && !event.defaultPrevented &&
+      !event.target.closest?.("input,select,textarea,[contenteditable]") &&
+      ["+","=","-"].includes(event.key)){
+      event.preventDefault();
+      if(event.key==="-")zoomOut();
+      else zoomIn();
+    }
     if (event.key==="Escape") {
-      if((portals.active || zoomMotion?.flight?.enter) && !selected && !layers.active &&
-          !menus.some(([,panel])=>!byId(panel).hidden)) {
+      if((portals.active || zoomMotion?.flight?.enter) && !selected && !layers.active && roster.hidden) {
         const place=portals.active || zoomMotion.flight.place;
         flyPortal(place,false,place.bar.contains(document.activeElement));
         return;
       }
       hideLandmark();
       dismiss();
-      closeMenus();
+      closeRoster();
     }
   });
 

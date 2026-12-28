@@ -168,9 +168,7 @@ const MapPortals=(()=>{
   // Both stretches of the Expanse look into one scene and use one canvas.
   const scenes=new Map();
   for(const p of places){
-    const suffix=p.id[0].toUpperCase()+p.id.slice(1);
     p.button=document.getElementById(p.landmark);
-    p.close=document.getElementById("close"+suffix);
     p.bar=document.getElementById(p.id+"Bar");
     p.canvas=document.getElementById(p.id+"Scene");
     p.button.style.left=p.x*100+"%";
@@ -219,28 +217,22 @@ const MapPortals=(()=>{
     if(!raf && !document.hidden && current?.scene?.ready)raf=requestAnimationFrame(frame);
   }
   function caption(bar,label){
-    const {cx,cy,x,y,iris,open,upper,W,dock}=camera;
-    // Let the name follow the subject, while the close control rides
-    // the upper right edge of the brass ring.
+    const {cx,cy,x,y,iris,open,immersion}=camera;
+    // Keep the link on the landmark as it fades with the map controls.
     bar.hidden=open<=.4 || iris<47;
     if(bar.hidden)return;
-    const exit=project(cx+x+iris*.73,cy+y-iris*.72);
     const glass=current.id==="glass";
     const center=project(cx+x,cy+y);
     const limit=(delta,amount)=>Math.max(-amount,Math.min(amount,delta));
-    // Move the link and exit up together as the rim leaves the screen.
-    const gutter=W<500 ? 30 : 0;
-    const left=(center.x+limit(label.x-center.x,iris*(glass?.15:.28)))*(1-dock)+(cx-gutter)*dock;
-    const top=(center.y+limit(label.y-center.y,iris*.46))*(1-dock)+(upper+16)*dock;
+    const left=center.x+limit(label.x-center.x,iris*(glass?.15:.28));
+    const top=center.y+limit(label.y-center.y,iris*.46);
     bar.classList.toggle("compact",iris<(glass?125:91));
     bar.style.setProperty("--label-size",Math.max(11,iris*(glass?.105:.133))+"px");
-    bar.style.opacity=smooth(.4,.7,open)*smooth(47,60,iris);
+    const opacity=smooth(.4,.7,open)*smooth(47,60,iris)*(1-immersion);
+    bar.style.opacity=opacity;
+    bar.inert=opacity<.1;
     bar.style.left=left+"px";
     bar.style.top=top+"px";
-    const exitX=Math.max(24,Math.min(W-24-1.6*gutter,exit.x));
-    const exitY=Math.max(upper+12,exit.y);
-    bar.style.setProperty("--exit-x","calc("+(50+50*dock)+"% + "+((exitX-left)*(1-dock)+42*dock)+"px)");
-    bar.style.setProperty("--exit-y","calc(50% + "+((exitY-top)*(1-dock))+"px)");
   }
   function frame(now) {
     raf=0;
@@ -307,8 +299,8 @@ const MapPortals=(()=>{
       }
     }
     const open=smooth(.36,.80,zoom)*near;
-    // The title moves up as the ship markers and timeline recede.
-    const dock=smooth(1,2,scale)*smooth(.6,1,open);
+    // Only fade the interface after the ring opens at the landmark.
+    const immersion=smooth(1,2,scale)*smooth(.6,1,open);
     const rad=r*scale*(.65+.39*smooth(.38,1,zoom));
     const detail=Math.min(1,Math.log(scale)/Math.log(limit/span));
     const iris=8+(rad-8)*open;
@@ -325,7 +317,7 @@ const MapPortals=(()=>{
       current=next;
       if(current)clearTimeout(current.resource.releaseTimer);
     }
-    Object.assign(camera,{W,H,upper,cx,cy,r:r*scale,f:f*scale,x:px,y:py,zoom,scale,detail,open,dock,rad,iris,pitch,
+    Object.assign(camera,{W,H,cx,cy,r:r*scale,f:f*scale,x:px,y:py,zoom,scale,detail,open,immersion,rad,iris,pitch,
       scenePitch:.18+pitch,sin:Math.sin(pitch),cos:Math.cos(pitch)});
     sea.classList.toggle("inside-portal",scale>1.2 && open>.85);
     sea.style.setProperty("--portal-open",open);
@@ -385,6 +377,6 @@ const MapPortals=(()=>{
   const zoomLimit=(upper,lower)=>framing(upper,lower).limit;
   return {places,focus,aim,update,project,unproject,zoomAnchor,zoomLimit,chart,coverage,center,
     get active(){return current},
-    get immersion(){return current ? camera.dock : 0}
+    get immersion(){return current ? camera.immersion : 0}
   };
 })();

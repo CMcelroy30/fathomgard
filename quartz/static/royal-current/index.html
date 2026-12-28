@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=passage1">
+  <link rel="stylesheet" href="atlas.css?v=compass1">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -25,8 +25,8 @@
   <script defer src="glasswater.js?v=aerial1"></script>
   <script defer src="red-sea.js?v=swell1"></script>
   <script defer src="fangs.js?v=ice1"></script>
-  <script defer src="portals.js?v=fade1"></script>
-  <script defer src="atlas.js?v=fade1"></script>
+  <script defer src="portals.js?v=compass1"></script>
+  <script defer src="atlas.js?v=compass1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -50,8 +50,6 @@
       <symbol id="cyclone" viewBox="0 0 24 24"><path d="M22 14C12 25 2 15 6 8c2-3 6-5 10-6M2 10C12-1 22 9 18 16c-2 3-6 5-10 6"/><circle cx="12" cy="12" r="2"/></symbol>
       <symbol id="shoal" viewBox="0 0 28 22"><path d="M8 7Q14 0 23 7Q15 14 8 7L3 10V4ZM13 16Q19 10 26 16Q19 22 13 16L9 19V13Z"/><circle cx="18.5" cy="6.8" r=".75"/><circle cx="22" cy="16" r=".6"/></symbol>
       <symbol id="pelagic" viewBox="0 0 32 24"><path d="M7 12Q17 1 30 12Q17 23 7 12L2 17L3 12L2 7ZM13 7L12 3L20 6M14 17L13 21L20 18M20 11L15 14"/><circle cx="24" cy="11" r=".7"/></symbol>
-      <symbol id="flag" viewBox="0 0 24 24"><path d="M5 22V4c5-5 10 4 16-1v11c-6 5-11-4-16 1"/></symbol>
-      <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
       <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
       <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
       <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
@@ -68,23 +66,23 @@
   </svg>
   <header>
     <div class="brand">
-      <svg aria-hidden="true"><use href="#windrose"/></svg>
+      <button id="fleet" aria-expanded="false" aria-controls="roster" title="City-ships and sailing tools" aria-label="City-ships and sailing tools">
+        <svg aria-hidden="true"><use href="#windrose"/></svg>
+      </button>
       <h1><a href="../../" target="_blank" rel="noopener" title="Open the Fathomgard wiki" aria-label="Open the Fathomgard wiki in a new tab">Fathomgard</a></h1><span>World Map</span>
     </div>
     <nav aria-label="Map options">
-      <button id="current" aria-pressed="false" title="Toggle Royal Current" aria-label="Royal Current">
-        <svg><use href="#waves"/></svg><span>Royal Current</span>
+      <button id="current" aria-pressed="false" title="Royal Current" aria-label="Royal Current">
+        <svg aria-hidden="true"><use href="#waves"/></svg>
       </button>
-      <button id="conditions" aria-expanded="false" aria-controls="weatherPanel" title="Sailing conditions" aria-label="Sailing conditions">
-        <svg><use href="#wind"/></svg><span>Conditions</span>
-      </button>
-      <button id="fleet" aria-expanded="false" aria-controls="roster" title="City-ships" aria-label="City-ships">
-        <svg><use href="#flag"/></svg><span>City-ships</span>
-      </button>
-      <button id="layersButton" aria-expanded="false" aria-controls="layerPanel" aria-label="Map layers" title="Map layers">
-        <svg><use href="#layers"/></svg>
-      </button>
-      <button id="full" aria-label="Full screen" title="Full screen"><svg><use href="#expand"/></svg></button>
+      <label title="Weather">
+        <input type="checkbox" id="showWeather" aria-label="Weather">
+        <svg aria-hidden="true"><use href="#rain"/></svg>
+      </label>
+      <label title="Fish">
+        <input type="checkbox" id="showFish" aria-label="Fish">
+        <svg aria-hidden="true"><use href="#shoal"/></svg>
+      </label>
     </nav>
   </header>
   <main>
@@ -133,27 +131,21 @@
       <div id="markers"></div>
       <div id="needleBar" class="portal-bar" hidden>
         <a id="needleWiki" draggable="false" target="_blank" rel="noopener" aria-label="The World Needle · Open wiki page in a new tab">The World Needle <svg aria-hidden="true"><use href="#link"/></svg></a>
-        <button type="button" id="closeNeedle" aria-label="Close the World Needle portal" title="Return to the map"><svg><use href="#exit"/></svg></button>
       </div>
       <div id="maelstromBar" class="portal-bar" hidden>
         <a id="maelstromWiki" draggable="false" target="_blank" rel="noopener" aria-label="The Maelstrom · Open wiki page in a new tab">The Maelstrom <svg aria-hidden="true"><use href="#link"/></svg></a>
-        <button type="button" id="closeMaelstrom" aria-label="Close the Maelstrom portal" title="Return to the map"><svg><use href="#exit"/></svg></button>
       </div>
       <div id="coralBar" class="portal-bar" hidden>
         <a id="coralWiki" draggable="false" target="_blank" rel="noopener" aria-label="Orbiting Coral · Open wiki page in a new tab">Orbiting Coral <svg aria-hidden="true"><use href="#link"/></svg></a>
-        <button type="button" id="closeCoral" aria-label="Close the Orbiting Coral portal" title="Return to the map"><svg><use href="#exit"/></svg></button>
       </div>
       <div id="fangsBar" class="portal-bar" hidden>
         <a id="fangsWiki" draggable="false" target="_blank" rel="noopener" aria-label="The Fangs · Open Ice Giant Teeth in a new tab">The Fangs <svg aria-hidden="true"><use href="#link"/></svg></a>
-        <button type="button" id="closeFangs" aria-label="Close the Fangs portal" title="Return to the map"><svg><use href="#exit"/></svg></button>
       </div>
       <div id="redBar" class="portal-bar" hidden>
         <a id="redWiki" draggable="false" target="_blank" rel="noopener" aria-label="Red Sea · Open wiki page in a new tab">Red Sea <svg aria-hidden="true"><use href="#link"/></svg></a>
-        <button type="button" id="closeRed" aria-label="Close the Red Sea portal" title="Return to the map"><svg><use href="#exit"/></svg></button>
       </div>
       <div id="glassBar" class="portal-bar" hidden>
         <a id="glassWiki" draggable="false" target="_blank" rel="noopener" aria-label="Glasswater Expanse · Open wiki page in a new tab">Glasswater Expanse <svg aria-hidden="true"><use href="#link"/></svg></a>
-        <button type="button" id="closeGlass" aria-label="Close the Glasswater Expanse portal" title="Return to the map"><svg><use href="#exit"/></svg></button>
       </div>
       <article id="seaNote" class="panel" hidden>
         <button class="close" aria-label="Dismiss conditions" id="closeNote"><svg><use href="#exit"/></svg></button>
@@ -171,28 +163,14 @@
         <button id="reset" aria-label="Fit whole map" title="Fit whole map"><svg><use href="#fit"/></svg></button>
       </div>
       <aside id="roster" class="panel" hidden>
-        <div class="heading"><h2>City-ships</h2><button aria-label="Close city-ships" data-close><svg><use href="#exit"/></svg></button></div>
+        <div class="heading">
+          <h2>City-ships</h2>
+          <button id="full" aria-label="Full screen" title="Full screen"><svg><use href="#expand"/></svg></button>
+          <button aria-label="Close city-ships" data-close><svg><use href="#exit"/></svg></button>
+        </div>
         <div id="fleetList"></div>
         <p class="help">Speed as a share of open-current pace</p>
-      </aside>
-      <aside id="weatherPanel" class="panel" hidden>
-        <div class="heading"><h2>Sailing conditions</h2><button aria-label="Close conditions" data-close><svg><use href="#exit"/></svg></button></div>
-        <label><input type="checkbox" id="showWeather">Show Pacific weather</label>
-        <label><input type="checkbox" id="showFish">Show fish migration</label>
         <p class="help">Weather and fish affect ships even when hidden.</p>
-        <div id="fishInfo" hidden>
-          <div id="schoolList"></div>
-          <p class="help">Choose a school to trace its year. The Gutter can fish the large offshore schools from farther away.</p>
-        </div>
-        <div id="weatherInfo" hidden>
-          <div class="key">
-            <span><svg><use href="#rain"/></svg>Rain</span><span><svg><use href="#wind"/></svg>Gale</span>
-            <span><svg><use href="#frost"/></svg>Frost</span><span><svg><use href="#cyclone"/></svg>Cyclone</span>
-          </div>
-          <p class="help" id="sourceInfo"></p>
-          <p class="help">Select a weather symbol to inspect the storm. Pacific readings guide the weather. Drift is simulated.</p>
-        </div>
-        <p class="help sources">Weather adapted from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> &amp; Copernicus ERA5 (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) and <a href="https://doi.org/10.25921/82ty-9e16" target="_blank" rel="noopener">NOAA IBTrACS</a>.</p>
         <div class="finder">
           <select id="eventType" aria-label="Find next event">
             <option value="traffic">Ships yielding</option>
@@ -208,11 +186,19 @@
           <button id="seek">Find next <svg><use href="#arrow"/></svg></button>
         </div>
         <p class="help" id="eventStatus" role="status"></p>
-      </aside>
-      <aside id="layerPanel" class="panel" hidden>
-        <div class="heading"><h2>Map layers</h2><button aria-label="Close layers" data-close><svg><use href="#exit"/></svg></button></div>
-        <label><input type="checkbox" id="showNames" checked>Ship names</label>
-        <label><input type="checkbox" id="showPlaces" checked>Place names</label>
+        <div id="fishInfo" hidden>
+          <div id="schoolList"></div>
+          <p class="help">Choose a school to trace its year. The Gutter can fish the large offshore schools from farther away.</p>
+        </div>
+        <div id="weatherInfo" hidden>
+          <div class="key">
+            <span><svg><use href="#rain"/></svg>Rain</span><span><svg><use href="#wind"/></svg>Gale</span>
+            <span><svg><use href="#frost"/></svg>Frost</span><span><svg><use href="#cyclone"/></svg>Cyclone</span>
+          </div>
+          <p class="help" id="sourceInfo"></p>
+          <p class="help">Select a weather symbol to inspect the storm. Pacific readings guide the weather. Drift is simulated.</p>
+        </div>
+        <p class="help sources">Weather adapted from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> &amp; Copernicus ERA5 (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) and <a href="https://doi.org/10.25921/82ty-9e16" target="_blank" rel="noopener">NOAA IBTrACS</a>.</p>
       </aside>
       <article id="details" class="panel" aria-labelledby="shipName" hidden>
         <button class="close" aria-label="Dismiss ship details" id="closeCard"><svg><use href="#exit"/></svg></button>

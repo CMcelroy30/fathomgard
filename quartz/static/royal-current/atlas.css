@@ -45,7 +45,9 @@ header, footer { position: absolute; z-index: 8; left: var(--gutter); right: var
 header { top: var(--roof); height: var(--head); justify-content: space-between; pointer-events: none }
 nav, .brand, .heading { display: flex; align-items: center }
 .brand { gap: 12px; filter: drop-shadow(0 2px 3px #001019); color: #fff1cd }
-.brand svg { width: 46px; height: 46px; color: #ffda91 }
+.brand svg { width: 46px; height: 46px; color: #ffda91; stroke-width: 1 }
+#fleet { pointer-events: auto; border-radius: 50% }
+#fleet:is(:hover,[aria-expanded=true]) svg { color: #fff0c7; filter: drop-shadow(0 0 5px #ffcf7875) }
 .brand h1 a { text-decoration: none; pointer-events: auto }
 h1 { font: 500 clamp(23px,2.2vw,35px)/1.1 var(--serif); font-variant: small-caps; letter-spacing: .085em }
 .brand span { display: none }
@@ -55,13 +57,19 @@ nav, .zoom.tools {
   border-radius: 10px;
   backdrop-filter: blur(12px);
 }
-nav { pointer-events: auto; gap: 1px; height: 100%; padding-inline: 6px }
-nav button { font-size: 13px; font-weight: 500; color: #e1ebe7; min-height: 38px; padding: 0 11px; border-radius: 6px }
-nav button:hover, nav button[aria-expanded=true] { color: #ffdc93; background: #cdb17c20 }
-#current[aria-pressed=true] { color: #f3cf8d }
-#current[aria-pressed=false] { color: var(--muted) }
-#full { position: relative; margin-left: 6px }
-#full::before { content: ""; position: absolute; height: 20px; left: -4px; width: 1px; background: #f1dfad4d }
+nav { pointer-events: auto; gap: 2px; height: 100%; padding: 2px 3px }
+nav :is(button,label) {
+  position: relative; display: grid; place-items: center; height: 100%; width: 44px;
+  border-radius: 7px; color: #d2e3e1; cursor: pointer;
+}
+nav input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0 }
+nav label:has(:focus-visible) { outline: 2px solid #ffdf9b; outline-offset: 3px }
+nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; pointer-events: none }
+nav label:last-child svg { width: 26px }
+@media (hover:hover) {
+  nav :is(button,label):hover { color: #ffdc93; background: #cdb17c20 }
+}
+nav :is([aria-pressed=true],label:has(:checked)) { color: #ffdb92; background: #cfa05a26; box-shadow: inset 0 -2px #ddb373 }
 main, #sea { position: absolute; inset: 0; overflow: hidden }
 #sea {
   isolation: isolate; touch-action: none; user-select: none; background: #010206;
@@ -125,8 +133,6 @@ button.landmark.exploring { visibility: hidden }
   font-size: 11px; justify-content: center; letter-spacing: .025em;
 }
 .portal-bar.compact a svg { display: none }
-.portal-bar button { position: absolute; left: var(--exit-x); top: var(--exit-y); translate: -50% -50%; width: 44px; height: 44px }
-.portal-bar button svg { border: 1px solid #d5ac70dc; background: #081b25e8; border-radius: 50%; padding: 4px; width: 26px; height: 26px }
 @media (max-height: 470px), (max-width: 350px) {
   .portal-bar a { font-size: 13px; letter-spacing: .04em }
 }
@@ -153,7 +159,6 @@ button.landmark.exploring { visibility: hidden }
 @media (hover: hover) {
   #sea:not(.dragging) .landmark:hover span { opacity: 1; pointer-events: auto }
 }
-#sea.no-places #landmarks { display: none }
 #landmarkInfo {
   position: absolute; left: 50%; translate: -50% 0; bottom: var(--lower); z-index: 4;
   min-height: 44px; display: flex; align-items: center; padding: 0 16px; white-space: nowrap;
@@ -174,7 +179,7 @@ button.landmark.exploring { visibility: hidden }
 #paths path { stroke-width: 1.55; stroke: #ffe8aa; stroke-dasharray: 3.5 5.2 }
 #paths .direction { fill: #ffebaf; stroke: #163337a1; stroke-width: 1px; stroke-dasharray: none }
 #sea.following #paths { opacity: .25 }
-#sea.no-places #places, #sea.no-current #paths, #sea.no-names .tag { display: none }
+#sea.no-current #paths { display: none }
 #highlight path { stroke-width: 3.1; stroke: var(--route) }
 #highlight .halo { stroke: var(--halo); stroke-width: 5.6; opacity: .75 }
 #highlight .alternate { stroke-dasharray: 7 6 }
@@ -248,12 +253,11 @@ button.landmark.exploring { visibility: hidden }
 .zoom button + button { border-top: 1px solid #98a69547 }
 .zoom button:hover { background: #49616742 }
 .panel { position: absolute; right: var(--gutter); top: var(--upper); padding: 15px 18px; z-index: 6; cursor: auto; max-height: calc(100% - var(--upper) - var(--lower)); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain }
-.heading { justify-content: space-between; gap: 20px; padding-bottom: 9px; border-bottom: 1px solid #ccb68147; margin-bottom: 4px }
+.heading { gap: 12px; padding-bottom: 9px; border-bottom: 1px solid #ccb68147; margin-bottom: 4px }
+.heading h2 { margin-right: auto }
 h2 { font: 23px/1.2 var(--serif); letter-spacing: .02em }
 .heading button, .close { color: var(--muted); margin-right: -6px }
-#layerPanel label { cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 41px; color: #f6f3df }
-#layerPanel input { width: 16px; height: 16px }
-#roster { width: min(283px,calc(100% - 32px)) }
+#roster { left: var(--gutter); right: auto; width: min(320px,calc(100% - 18px)); font-size: 14px }
 #fleetList { display: grid }
 .entry { justify-content: flex-start; text-align: left; padding: 7px 2px; min-height: 42px; gap: 12px; font: 17px/1.1 var(--serif) }
 .entry .sigil { flex: none; height: 26px; width: 26px }
@@ -393,10 +397,6 @@ footer[data-mode=live] #today::after {
 #today:is(:hover,:focus-visible) { color: #fff; background: #13605a; border-color: #beffeb }
 select { font-size: 13px; color: #d7e1dc; padding: 8px 0 }
 option { background: var(--deep) }
-#conditions.layersOn { color: #88e2d4 }
-#weatherPanel { width: min(322px,calc(100% - 24px)); font-size: 14px }
-#weatherPanel label { cursor: pointer; display: flex; gap: 8px; align-items: center; min-height: 36px }
-#weatherPanel input { width: 16px; height: 16px; margin-inline: 0 3px }
 .help,.key { color: #bcd0ce; font-size: 12px; line-height: 1.5 }
 .help a { color: #e1c797; text-underline-offset: 2px }
 .help:empty,#reasons:empty { display: none }
@@ -448,16 +448,14 @@ option { background: var(--deep) }
 #noteKey { border-top: 1px solid #b9d3d334; padding-top: 7px; margin-top: 9px; color: #e3cc96; white-space: pre-line }
 #credit { position: absolute; z-index: 2; bottom: var(--lower); left: var(--gutter); background: #061f2ad9; padding: 4px 8px; border-radius: 3px; font-size: 11px; color: #c0d3d8 }
 #credit a { color: #eed5a8; text-underline-offset: 2px }
-#roster .help { border-top: 1px solid #ccb68147; margin-top: 6px; padding-top: 10px }
+#fleetList + .help { border-top: 1px solid #ccb68147; margin-top: 6px; padding-top: 10px }
 .marker.delayed .coin::after { content: ""; position: absolute; right: 1px; bottom: 1px; border: 2px solid #122e34; background: #ffd588; height: 7px; width: 7px; border-radius: 50% }
 
 @media (max-width: 1060px) {
-  nav button { padding: 0 8px; }
   .ticks span { font-size: 11px }
   footer { padding-inline: 10px; gap: 25px }
 }
 @media (max-width: 860px) {
-  nav button span { display: none }
   .steps button { width: 29px }
   body { --head: 44px; --pin: 34px }
   .brand svg { width: 37px; height: 37px }
@@ -470,12 +468,9 @@ option { background: var(--deep) }
   .brand svg { width: 30px; height: 30px }
   h1 { font-size: 20px; letter-spacing: .025em }
   nav { padding: 0 2px; gap: 0 }
-  nav button { min-width: 33px; min-height: 35px; padding: 0 6px }
-  #full { margin: 0 }
-  #full::before { display: none }
+  nav :is(button,label) { width: 40px }
   .zoom { right: 9px }
   .zoom button { width: 36px; height: 36px }
-  #weatherPanel { width: min(330px,calc(100% - 18px)); padding: 9px 13px }
   .panel { right: 9px; padding: 12px 14px }
   #details { width: min(320px,calc(100% - 18px)); padding: 11px 14px }
   .profile img { height: 67px; width: 46px }
@@ -501,7 +496,9 @@ option { background: var(--deep) }
   #details.above { top: var(--upper); bottom: auto }
 }
 @media (max-width: 375px) {
-  .brand svg, .real-date svg { display: none }
+  .real-date svg { display: none }
+  h1 { font-size: 17px }
+  nav :is(button,label) { width: 36px }
   .readout { gap: 6px }
   #day { font-size: 16px }
   .real-date { font-size: 11px }
