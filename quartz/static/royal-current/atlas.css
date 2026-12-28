@@ -161,13 +161,13 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
   position: absolute; width: var(--pin); height: calc(var(--pin) * 2);
   left: 50%; top: 50%; translate: -50% -50%; pointer-events: none;
   transform: rotate(var(--heading)); transition: scale .15s;
-  background: url("assets/brass-heading.svg") center / 100% 100% no-repeat;
+  background: url("assets/brass-heading.svg?v=2") center / 100% 100% no-repeat;
   filter: drop-shadow(0 1px 1px #031820) drop-shadow(0 0 1px #061922);
 }
 /* The projecting tips are clickable. Clear corners leave the chart usable. */
 .hull::before {
   content: ""; position: absolute; inset: 0; pointer-events: auto;
-  clip-path: polygon(42% 0,58% 0,87% 16%,87% 89%,13% 89%,13% 16%);
+  clip-path: polygon(42% 4%,58% 4%,83% 19%,83% 85%,17% 85%,17% 19%);
 }
 .marker.active :is(.hull,.coin) { scale: 1.17 }
 .marker.active .hull { filter: drop-shadow(0 1px 2px #061922) drop-shadow(0 0 6px #ffdb85bb) }

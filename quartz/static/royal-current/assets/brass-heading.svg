@@ -35,13 +35,13 @@
     </linearGradient>
   </defs>
   <g stroke="#412815" stroke-width="2.4" stroke-linejoin="round">
-    <path fill="url(#spine)" d="M46.5 31h7v136h-7z"/>
+    <path fill="url(#spine)" stroke-width="2" d="M47 39h6v122h-6z"/>
     <!-- A swept point and a plain bar, separated from the crest by short stems. -->
-    <path fill="url(#brass)" d="M50 2Q46 30 18 37H82Q54 30 50 2Z"/>
-    <path fill="url(#edge)" d="M20 163h60a3.5 3.5 0 0 1 0 7H20a3.5 3.5 0 0 1 0-7Z"/>
+    <path fill="url(#brass)" stroke-width="2" d="M50 15Q47 37 24 43H76Q53 37 50 15Z"/>
+    <rect fill="url(#edge)" stroke-width="2" x="23" y="157" width="54" height="6" rx="3"/>
     <circle cx="50" cy="100" r="48.5" fill="url(#brass)"/>
   </g>
-  <path fill="url(#lit)" d="M50 5Q45 29 25 35L50 31Z"/>
-  <path fill="url(#shade)" d="M50 5Q55 29 75 35L50 31Z"/>
-  <path fill="none" stroke="#ffe7aa" stroke-width="1.8" d="M50 8V32M20 164.5H80"/>
+  <path fill="url(#lit)" d="M50 17Q46 36.5 30 41.5L50 38Z"/>
+  <path fill="url(#shade)" d="M50 17Q54 36.5 70 41.5L50 38Z"/>
+  <path fill="none" stroke="#ffe7aa" stroke-width="1.5" d="M50 20V39M26 158.5H74"/>
 </svg>

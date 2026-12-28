@@ -494,7 +494,7 @@
       // Clear the tip or a corner of the stern without leaving a large
       // gap below a ship sailing east or west. Distances are in pin widths.
       const clearance=side=>ship.offscreen ? 0 : pinSize*(
-        Math.max(.54,side*ship.bowY,.34*ship.beamY-.71*side*ship.bowY)-.5
+        Math.max(.54,.86*side*ship.bowY,.28*ship.beamY-.64*side*ship.bowY)-.5
       );
       const gap=margin+10;
       const below=clearance(1);
