@@ -85,6 +85,7 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
 #worldNeedle { width: max(11%,155px); height: max(20%,110px) }
 button.landmark { cursor: zoom-in }
 button.landmark.exploring { visibility: hidden }
+#sea.inside-portal #landmarks { visibility: hidden }
 /* Keep the hit area stationary while the brass and crest recede together. */
 .marker.behind-portal:not(.active,:focus-visible) {
   opacity: calc(1 - .49 * var(--covered));

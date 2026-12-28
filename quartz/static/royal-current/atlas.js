@@ -573,7 +573,11 @@
     return Math.min(sea.clientWidth,sea.clientHeight*WorldChart.width/WorldChart.height);
   }
   function maxZoom() {
-    return Math.max(1,WorldChart.width/fittedWidth());
+    // Let an open portal extend past the painting's native resolution.
+    // When panning back to open water keep the current view until zoom-out.
+    if(!pinned && portals.active && byId("showPlaces").checked)
+      return portals.zoomLimit(upper,lower)/fittedWidth();
+    return Math.max(view.zoom,WorldChart.width/fittedWidth());
   }
   function trackShip() {
     const {x,y}=selected.pos;
@@ -639,7 +643,7 @@
     if(!portals.active && wasOpen && !pinned && !zoomMotion?.flight)portalReturn=null;
     if(portals.active && !wasOpen)hideLandmark();
     ink.style.transform=world.style.transform=portals.chart(view.left,view.top,w,h,W,H);
-    byId("zoomIn").disabled = view.zoom>=limit;
+    byId("zoomIn").disabled = view.zoom>=maxZoom()-1e-8;
     byId("zoomOut").disabled = view.zoom<=minZoom;
     sea.classList.toggle("zoomed",view.zoom>1);
     ink.style.setProperty("--place-size",clamp(15*view.scale,10,22)/view.scale+"px");

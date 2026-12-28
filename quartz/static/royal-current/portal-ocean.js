@@ -2,7 +2,7 @@
 // Limit the wave mesh to the part visible through the tilted rim.
 function oceanBounds(rim){
   const {min,max,cos,sin}=Math,tau=2*Math.PI;
-  const size=Math.min(1080,Math.round(rim.W*rim.DPR));
+  const size=Math.min(1440,Math.round(rim.W*rim.DPR));
   let left=size,right=0,top=size,bottom=0;
   for(let i=0;i<32;i++){
     const a=tau*i/32;
@@ -63,6 +63,7 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
     uniform bool stone;
     layout(location=0) in vec3 vertex;
     out vec3 world;
+    out vec3 waterNormal;
     out float crest;
     #if defined(CORAL) || defined(NEEDLE)
     layout(location=1) in vec4 pigment;
@@ -104,6 +105,7 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
     }
     void main(){
       world=vertex;crest=0.;
+      waterNormal=vec3(0.,0.,1.);
       #ifdef FANGS
       // Brash ice follows the swells. Keep the larger ice shelves steady.
       if(stone && vertex.z<-.5){
@@ -132,6 +134,13 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
         vec2 uv=vec2(gl_VertexID%n,gl_VertexID/n)/${grid}.0*2.-1.;
         vec2 p=uv*(2.82+6.2*pow(abs(uv),vec2(5.)))-vec2(0.,.66);
         world=vec3(p,elevation(p,crest));
+        // Interpolate the slope of the swell across each triangle. At
+        // close range flat faces would turn reflections into a visible grid.
+        const float stepSize=.006;
+        float unused;
+        float east=elevation(p+vec2(stepSize,0.),unused);
+        float south=elevation(p+vec2(0.,stepSize),unused);
+        waterNormal=vec3(world.z-east,world.z-south,stepSize);
       }
       gl_Position=projection*vec4(world,1.);
     }
@@ -140,6 +149,7 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
     uniform vec3 eye;
     uniform bool stone;
     in vec3 world;
+    in vec3 waterNormal;
     in float crest;
     #ifdef CORAL
     flat in vec4 paint;
@@ -267,7 +277,7 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
     void main(){
       vec2 p=world.xy;
       vec3 v=normalize(eye-world);
-      vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+      vec3 normal=normalize(stone?cross(dFdx(world),dFdy(world)):waterNormal);
       if(dot(normal,v)<0.)normal=-normal;
       vec3 sun=normalize(vec3(-.51,-.46,.83));
       if(stone){

@@ -25,7 +25,7 @@ function createMaelstromScene(canvas) {
     if(renderer && renderer(view,time,rim)){
       g.drawImage(water,0,0,rim.W,rim.H);
     }else {
-      paintStormFallback(g,view,time);
+      paintStormFallback(g,view,time,rim);
     }
     rim.end(g);
   }
@@ -38,7 +38,7 @@ function createMaelstromScene(canvas) {
 
 // Non-WebGL browsers get the same projected funnel and flow, rendered as
 // strips from the bottom up. Nearer strips cover the far side of the drop.
-function paintStormFallback(g,view,t) {
+function paintStormFallback(g,view,t,rim) {
   const r=view.project(0,vortexY)[2]*vortexSize;
   const {sin,cos,log,exp}=Math;
   const tau=2*Math.PI, count=112;
@@ -59,7 +59,7 @@ function paintStormFallback(g,view,t) {
     }
     return ring;
   }
-  g.fillStyle="#020710";g.fillRect(0,0,g.canvas.width,g.canvas.height);
+  g.fillStyle="#020710";g.fillRect(0,0,rim.W,rim.H);
   let previous=band(.193),seed=457;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   for(let j=1;j<=113;j++){
