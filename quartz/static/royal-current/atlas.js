@@ -24,6 +24,8 @@
   const compactScreen = matchMedia("(max-width:640px) and (orientation:portrait)");
   const header = document.querySelector("header");
   const footer = document.querySelector("footer");
+  const mapOverlays = [byId("markers"),card,footer];
+  let overlayFade=0;
   const svg = (type, attrs) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", type);
     for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -640,6 +642,16 @@
     const wasOpen=portals.active;
     const viewPortals=!pinned && byId("showPlaces").checked;
     portals.update(view.left,view.top,w,h,upper,lower,viewPortals,zoomMotion?.flight,portalAim);
+    if(overlayFade!==portals.immersion){
+      overlayFade=portals.immersion;
+      // Keep the timeline's layout and clock intact. Let drags and pinches
+      // pass through the controls once they're too faint to use.
+      for(const overlay of mapOverlays){
+        overlay.style.opacity=1-overlayFade;
+        overlay.inert=overlayFade>.9;
+      }
+      if(overlayFade>.9 && selected && !pinned)dismiss();
+    }
     if(!portals.active && wasOpen && !pinned && !zoomMotion?.flight)portalReturn=null;
     if(portals.active && !wasOpen)hideLandmark();
     ink.style.transform=world.style.transform=portals.chart(view.left,view.top,w,h,W,H);

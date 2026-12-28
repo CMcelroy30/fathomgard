@@ -219,7 +219,7 @@ const MapPortals=(()=>{
     if(!raf && !document.hidden && current?.scene?.ready)raf=requestAnimationFrame(frame);
   }
   function caption(bar,label){
-    const {cx,cy,x,y,iris,open,upper,W,scale}=camera;
+    const {cx,cy,x,y,iris,open,upper,W,dock}=camera;
     // Let the name follow the subject, while the close control rides
     // the upper right edge of the brass ring.
     bar.hidden=open<=.4 || iris<47;
@@ -229,7 +229,6 @@ const MapPortals=(()=>{
     const center=project(cx+x,cy+y);
     const limit=(delta,amount)=>Math.max(-amount,Math.min(amount,delta));
     // Move the link and exit up together as the rim leaves the screen.
-    const dock=smooth(1,2,scale)*smooth(.6,1,open);
     const gutter=W<500 ? 30 : 0;
     const left=(center.x+limit(label.x-center.x,iris*(glass?.15:.28)))*(1-dock)+(cx-gutter)*dock;
     const top=(center.y+limit(label.y-center.y,iris*.46))*(1-dock)+(upper+16)*dock;
@@ -308,6 +307,8 @@ const MapPortals=(()=>{
       }
     }
     const open=smooth(.36,.80,zoom)*near;
+    // The title moves up as the ship markers and timeline recede.
+    const dock=smooth(1,2,scale)*smooth(.6,1,open);
     const rad=r*scale*(.65+.39*smooth(.38,1,zoom));
     const detail=Math.min(1,Math.log(scale)/Math.log(limit/span));
     const iris=8+(rad-8)*open;
@@ -324,7 +325,7 @@ const MapPortals=(()=>{
       current=next;
       if(current)clearTimeout(current.resource.releaseTimer);
     }
-    Object.assign(camera,{W,H,upper,cx,cy,r:r*scale,f:f*scale,x:px,y:py,zoom,scale,detail,open,rad,iris,pitch,
+    Object.assign(camera,{W,H,upper,cx,cy,r:r*scale,f:f*scale,x:px,y:py,zoom,scale,detail,open,dock,rad,iris,pitch,
       scenePitch:.18+pitch,sin:Math.sin(pitch),cos:Math.cos(pitch)});
     sea.classList.toggle("inside-portal",scale>1.2 && open>.85);
     sea.style.setProperty("--portal-open",open);
@@ -382,5 +383,8 @@ const MapPortals=(()=>{
     return c.zoom>=1 ? {x:c.cx,y:c.cy} : {x:c.cx+c.x,y:c.cy+c.y};
   }
   const zoomLimit=(upper,lower)=>framing(upper,lower).limit;
-  return {places,focus,aim,update,project,unproject,zoomAnchor,zoomLimit,chart,coverage,center,get active(){return current}};
+  return {places,focus,aim,update,project,unproject,zoomAnchor,zoomLimit,chart,coverage,center,
+    get active(){return current},
+    get immersion(){return current ? camera.dock : 0}
+  };
 })();
