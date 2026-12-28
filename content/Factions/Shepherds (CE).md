@@ -4,7 +4,7 @@ tags:
 ---
 
 ![[Pasted image 20261202150558.png|wrap-right]]
-The Shepherds of the Dark Tide, commonly known as the Shepherds, are a fanatical cult devoted to the [[Undercurrent]]. They believe it to be the one true afterlife, where the dead are welcomed with open arms by their loved ones and dance across the seafloor for all eternity. To the Shepherds, [[Geography]] is a prison, and death frees its inhabitants to join the Undercurrent. They therefore regard killing those trapped in the realm as an act of mercy.
+The Shepherds of the Dark Tide, commonly known as the Shepherds, are a fanatical cult devoted to the [[Undercurrent]]. They believe it to be the one true afterlife, where the dead are welcomed with open arms by their loved ones and dance across the seafloor for all eternity. To the Shepherds, [[Geography/Geography|Fathomgard]] is a prison, and death frees its inhabitants to join the Undercurrent. They therefore regard killing those trapped in the realm as an act of mercy.
 
 The Shepherds’ emblem is an upside-down crook. Members carry it as a concealed token or wear it as a tattoo. Senior Shepherds often don ram-skull masks and command hellhounds as herding dogs.
 

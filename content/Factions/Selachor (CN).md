@@ -15,5 +15,5 @@ ___
 ### History
 During the [[Eight Banner War]], Selachor fought with little restraint in efforts to protect their home. being able to submerge and reappear on the battle field was a unique trait only known to Selachor, giving them the greatest mobility in combat.
 
-Since the cease-fire their true potential has blossomed. With their focus returning to maintaining natural order and balance they focus their efforts on preservation of the natural order and research of [[Geography]]'s flora and fauna. From deep sea diplomacy with intelligent coral colonies to cultivating and enriching their home.
+Since the cease-fire their true potential has blossomed. With their focus returning to maintaining natural order and balance they focus their efforts on preservation of the natural order and research of [[Geography/Geography|Fathomgard]]'s flora and fauna. From deep sea diplomacy with intelligent coral colonies to cultivating and enriching their home.
 ___

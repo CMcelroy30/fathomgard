@@ -3,7 +3,7 @@ tags:
   - faction
 ---
 ![[Pasted image 20261202130328.png|wrap-right]]
-One of the eight [[Factions|City-ships]] of [[Geography]], the Tidehaven is the most recently founded. A simple kingdom rests on its back where the more affluent live on the upper deck and the common folk take up the sprawling interior layers. The governing body is made up of a council of elected officials known as the Triad. Each member oversees a different aspect of government, economy, defense, and community. The surrounding agricultural ships act as farms producing fruits, vegetables, and livestock.
+One of the eight [[Factions|City-ships]] of [[Geography/Geography|Fathomgard]], the Tidehaven is the most recently founded. A simple kingdom rests on its back where the more affluent live on the upper deck and the common folk take up the sprawling interior layers. The governing body is made up of a council of elected officials known as the Triad. Each member oversees a different aspect of government, economy, defense, and community. The surrounding agricultural ships act as farms producing fruits, vegetables, and livestock.
 ___
 ### Key Features
 - Grand Nautilus Library
@@ -15,7 +15,7 @@ ___
 
 ___
 ### History
-Founded in 585 NG, Tidehaven is the youngest and least established of [[Geography]]’s [[Over Ocean]] City-Ships, both economically and socially. It was ruled by a King-Captain until 729 NG, when the discovery of a secret cabal involving King-Captain Deckard II led to the abolition of the monarchy and the formation of the Triad.
+Founded in 585 NG, Tidehaven is the youngest and least established of [[Geography/Geography|Fathomgard]]’s [[Over Ocean]] City-Ships, both economically and socially. It was ruled by a King-Captain until 729 NG, when the discovery of a secret cabal involving King-Captain Deckard II led to the abolition of the monarchy and the formation of the Triad.
 
 During the [[Eight Banner War]], Tidehaven’s small size made it an inviting target for raiders. Repeated raids failed, a result often attributed to King-Captain Deckard II’s tactics and some remarkably well-timed shifts in the weather.
 ___

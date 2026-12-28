@@ -3,7 +3,7 @@ tags:
   - faction
 ---
 ![[Pasted image 20261202125715.png|wrap-right]]
-One of the eight colossal [[Factions|city-ships]] that drift across the endless waters of [[Geography]], Ashvane is the ship that never cools. Built around a partially active volcano at its heart, the ship constantly exhales smoke and steam from its many artificial vents and towers. Heat channels run through the deck like veins, feeding the city's furnaces, saunas, engines, and homes.
+One of the eight colossal [[Factions|city-ships]] that drift across the endless waters of [[Geography/Geography|Fathomgard]], Ashvane is the ship that never cools. Built around a partially active volcano at its heart, the ship constantly exhales smoke and steam from its many artificial vents and towers. Heat channels run through the deck like veins, feeding the city's furnaces, saunas, engines, and homes.
 ___
 ### Key Features
 - Crucible cannon

@@ -4,7 +4,7 @@ tags:
 banner: "[[Pasted image 20261204064408.png]]"
 ---
 # Colossal City Ships
-There are eight mega structures floating on the surface of [[Geography]] that carry entire cities on their backs. These sovereign nations drift along the currents and trade routes with an uneasy ceasefire loosely binding them all in peace.
+There are eight mega structures floating on the surface of [[Geography/Geography|Fathomgard]] that carry entire cities on their backs. These sovereign nations drift along the currents and trade routes with an uneasy ceasefire loosely binding them all in peace.
 - [[Aetheron (CG)|Aetheron]]
 - [[Ashvane (NG)|Ashvane]]
 - [[Cravex (LE)|Cravex]]
