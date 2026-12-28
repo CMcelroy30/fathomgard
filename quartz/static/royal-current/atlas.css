@@ -102,9 +102,18 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
   max-width: min(400px,55vw); max-height: min(320px,48vh);
   -webkit-tap-highlight-color: transparent;
 }
+#fangs { width: max(12%,90px); height: max(11%,54px) }
 #worldNeedle { width: max(11%,155px); height: max(20%,110px) }
 button.landmark { cursor: zoom-in }
-button.landmark.exploring, .marker.behind-portal { visibility: hidden }
+button.landmark.exploring { visibility: hidden }
+/* Keep the hit area stationary while the brass and crest recede together. */
+.marker.behind-portal:not(.active,:focus-visible) {
+  opacity: calc(1 - .49 * var(--covered));
+  filter: saturate(calc(1 - .58 * var(--covered))) drop-shadow(0 1px 2px #041d30);
+}
+.marker.behind-portal:not(.active,:focus-visible) :is(.hull,.coin) {
+  scale: calc(1 - .16 * var(--covered));
+}
 #portalShade {
   position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(circle at var(--portal-left) var(--portal-top), #00142280 var(--portal-size), #00172421 calc(1.55 * var(--portal-size))),
@@ -173,6 +182,7 @@ button.landmark.exploring, .marker.behind-portal { visibility: hidden }
 #landmarkInfo span { display: inline-flex; gap: 8px; align-items: center }
 @media (pointer: coarse), (max-width: 640px) {
   #landmarks .landmark { min-width: 44px; min-height: 44px; width: 11%; height: 16% }
+  #landmarks #fangs { width: 12%; height: 11% }
   #landmarks #maelstrom { width: 19%; height: 23% }
   #landmarks :is(#glassNorth,#glassSouth) { width: 16%; height: 17% }
   #landmarks #redSea { width: 22%; height: 17% }

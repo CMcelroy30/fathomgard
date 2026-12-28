@@ -152,7 +152,7 @@
     // Glasswater has two entrances but only one link and close control.
     if(place.close.onclick)continue;
     const wiki=place.bar.querySelector("a");
-    wiki.href=wikiBase+"geography/"+place.slug+".html";
+    wiki.href=wikiBase+"geography/"+(place.article||place.slug)+".html";
     wiki.addEventListener("click",event=>{
       if(event.detail && landmarkPress?.moved)event.preventDefault();
       landmarkPress=null;
@@ -397,6 +397,10 @@
       if (selected===ship && !pinned && !card.contains(event.relatedTarget) && !marker.matches(":hover")) dismiss();
     };
     marker.onclick = event => {
+      if(event.detail && landmarkPress?.marker===marker && landmarkPress.moved) {
+        landmarkPress=null;
+        return;
+      }
       inspect(ship, true);
       if (event.detail===0) byId("closeCard").focus({preventScroll:true});
     };
@@ -505,7 +509,9 @@
       : [];
     for (const ship of ships) {
       const x = ship.sx, y = ship.sy;
-      ship.node.classList.toggle("behind-portal",!ship.offscreen && portals.covers(x,y));
+      const cover=ship.offscreen ? 0 : portals.coverage(x,y);
+      ship.node.classList.toggle("behind-portal",cover>0);
+      ship.node.style.setProperty("--covered",cover.toFixed(3));
       ship.node.style.transform = "translate3d("+(x-22)+"px,"+(y-22)+"px,0)";
       // At close passes, put one name above and one below the two emblems.
       // Try the other side if a nearby ship or an existing name is in the way.
@@ -514,7 +520,7 @@
       // Nudge their names inwards if there is room above or below the pin.
       const labelX=compactScreen.matches ? clamp(x,half+5,widthPx-half-5) : x;
       ship.tag.style.marginLeft=labelX===x ? "" : (labelX-x)+"px";
-      const fits = center => center > upper-6 && center < lower && !portals.covers(labelX,center) &&
+      const fits = center => center > upper-6 && center < lower && !portals.coverage(labelX,center) &&
         labelX >= half && labelX <= widthPx-half &&
         !entrances.some(p=>Math.abs(p.x-labelX)<half+10 && Math.abs(p.y-center)<20) &&
         !(labelX+half>zoom.left && center>zoom.top-12 && center<zoom.bottom+12) &&
@@ -532,7 +538,7 @@
       const extra=above ? clearance(-1) : below;
       ship.node.style.setProperty("--tag-gap",extra+"px");
       const center=above ? y-gap-extra : y+gap+extra;
-      ship.tag.hidden = (ship.offscreen && !compactScreen.matches) || (above && !fits(center));
+      ship.tag.hidden = cover>.12 || (ship.offscreen && !compactScreen.matches) || (above && !fits(center));
       ship.tag.classList.toggle("above", above);
       if (!ship.tag.hidden) labels.push({x:labelX, y:center, half});
     }
@@ -775,9 +781,9 @@
   // Keep the exact fitted view as a stop between the buffer and close-ups.
   function zoomStep(zoom){
     const center=portals.center();
-    // On a tall screen the edge of the chart can push a shrinking
-    // portal off center. Guide it back as space becomes available.
-    if(center && zoom>view.zoom && compactScreen.matches){
+    // The chart edge can push a shrinking portal off center. Guide it
+    // back as space becomes available, including at the southern ice.
+    if(center && zoom>view.zoom){
       const target=portals.focus(upper,lower,fittedWidth());
       if(view.zoom<target.zoom*.8) {
         const point=portals.unproject(center.x,center.y);
@@ -806,13 +812,14 @@
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)};
   }
   sea.onpointerdown = event => {
-    const landmark=event.target.closest(".landmark,.portal-bar a");
+    const landmark=event.target.closest(".landmark,.portal-bar a,.marker.behind-portal");
+    if(!pointers.size)landmarkPress=null;
     if (event.button!==0 || (!landmark && event.target.closest("a,button,.panel,#signs"))) return;
     stopZoom();
     if (pointers.size) {
       if (landmarkPress) landmarkPress.moved=true;
     } else {
-      landmarkPress=landmark && {touch:event.pointerType==="touch",x:event.clientX,y:event.clientY,moved:false};
+      landmarkPress=landmark && {marker:landmark.closest(".marker"),touch:event.pointerType==="touch",x:event.clientX,y:event.clientY,moved:false};
     }
     // A second finger turns a potential tap into a pinch. Wait for release
     // before leaving follow mode so the gesture can zoom around the ship.

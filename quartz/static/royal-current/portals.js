@@ -143,6 +143,7 @@ const MapPortals=(()=>{
     {id:"needle",slug:"world-needle",landmark:"worldNeedle",x:.836,y:.345,create:createNeedleScene},
     {id:"maelstrom",slug:"maelstrom",landmark:"maelstrom",x:.532,y:.515,create:createMaelstromScene},
     {id:"coral",slug:"orbiting-coral",landmark:"orbitingCoral",x:.145,y:.68,create:createCoralScene},
+    {id:"fangs",slug:"the-fangs",article:"ice-giant-teeth",landmark:"fangs",x:.387,y:.877,create:createFangsScene},
     {id:"red",slug:"red-sea",landmark:"redSea",x:.77,y:.188,create:createRedSeaScene},
     {id:"glass",slug:"glasswater-expanse",landmark:"glassNorth",x:.515,y:.14,create:createGlasswaterScene},
     {id:"glass",slug:"glasswater-expanse",landmark:"glassSouth",x:.53,y:.792,create:createGlasswaterScene}
@@ -246,21 +247,24 @@ const MapPortals=(()=>{
 
   function update(left,top,w,h,upper,lower,enabled) {
     const {W,H,r,cy,f,span}=framing(upper,lower);
-    let zoom=w/span;
-    if(!camera.pitch && !current && (!enabled || zoom<.31))return;
+    // The chart has one pitch at each scale, even between landmarks, with
+    // the places layer hidden, or when following a ship. Only the aperture
+    // depends on where a particular landmark sits on the screen.
+    const chartZoom=w/span;
+    if(!camera.pitch && !current && chartZoom<.31)return;
+    const pitch=fullPitch*smooth(.33,.95,chartZoom);
     const cx=W/2;
-    let near=0,px=0,py=0,closest=null;
-    if(enabled && zoom>.31)for(const p of places) {
+    let near=0,px=0,py=0,closest=null,best=0;
+    if(enabled && chartZoom>.31)for(const p of places) {
       const dx=left+w*p.x-cx,dy=top+h*p.y-cy;
       const weight=(1-smooth(Math.max(.96*r,W*.255),W*.5+.2*r,Math.abs(dx)))*
         (1-smooth(.60*r,H*.48,Math.abs(dy)));
-      if(weight>near){near=weight;closest=p;px=dx;py=dy}
+      // When two openings overlap, prefer the one nearest the aim point.
+      // The edge fade alone favours Glasswater over the far southern ice.
+      const score=weight/(r*r+dx*dx+dy*dy);
+      if(score>best){best=score;near=weight;closest=p;px=dx;py=dy}
     }
-    if(closest)zoom=w/framing(upper,lower,closest).span;
-    // Only zoom tilts the view inside. The map itself can flatten as
-    // the ring closes at the edge of the screen.
-    const tilt=fullPitch*smooth(.33,.95,zoom);
-    const pitch=tilt*near;
+    const zoom=closest?w/framing(upper,lower,closest).span:chartZoom;
     // The view inside grows a little with zoom, while the opening in
     // the chart expands over it. Rolling the wheel back retraces the reveal.
     const open=smooth(.435,.822,zoom)*near;
@@ -280,7 +284,7 @@ const MapPortals=(()=>{
       if(current)clearTimeout(current.resource.releaseTimer);
     }
     Object.assign(camera,{cx,cy,r,f,x:px,y:py,zoom,open,rad,iris,pitch,
-      scenePitch:.18+tilt,sin:Math.sin(pitch),cos:Math.cos(pitch)});
+      scenePitch:.18+pitch,sin:Math.sin(pitch),cos:Math.cos(pitch)});
     sea.style.setProperty("--portal-open",open);
     if(!current)return;
     const anchor=project(cx+px,cy+py);
@@ -315,13 +319,15 @@ const MapPortals=(()=>{
     return "translate("+c.cx+"px,"+c.cy+"px) perspective("+c.f+"px) rotateX("+c.pitch+"rad) translate("+
       (left-c.cx)+"px,"+(top-c.cy)+"px)";
   }
-  function covers(px,py) {
-    if(!current || current.canvas.hidden)return false;
+  // Measure on the chart so the fade follows the foreshortened brass rim.
+  function coverage(px,py) {
+    if(!current)return 0;
     const p=unproject(px,py),c=camera;
-    return c.open>.08 && Math.hypot(p.x-c.cx-c.x,p.y-c.cy-c.y)<c.iris+17*c.open;
+    const depth=c.iris-Math.hypot(p.x-c.cx-c.x,p.y-c.cy-c.y);
+    return smooth(-22,16,depth)*smooth(0,.18,c.open);
   }
   function center(){
     return current && project(camera.cx+camera.x,camera.cy+camera.y);
   }
-  return {places,focus,aim,update,project,unproject,chart,covers,center,get active(){return current}};
+  return {places,focus,aim,update,project,unproject,chart,coverage,center,get active(){return current}};
 })();

@@ -14,9 +14,9 @@ function oceanBounds(rim){
     width:Math.ceil(right-left)+16,height:Math.ceil(bottom-top)+16};
 }
 
-// One wave field for the three exposed seas. Each scene supplies its own
+// One wave field for the exposed seas. Each scene supplies its own
 // shores and materials. Compile only the passes needed for the selected vista.
-function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelength}){
+function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelength,iceChart}){
   const reef=kind==="coral",needle=kind==="needle";
   const gl=surface.getContext("webgl2",{alpha:reef,antialias:true,depth:true});
   if(!gl)return null;
@@ -97,10 +97,20 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
       #ifdef NEEDLE
       h*=.79;
       #endif
+      #ifdef FANGS
+      h*=.29;
+      #endif
       return h;
     }
     void main(){
       world=vertex;crest=0.;
+      #ifdef FANGS
+      // Brash ice follows the swells. Keep the larger ice shelves steady.
+      if(stone && vertex.z<-.5){
+        world.z+=1.+elevation(world.xy,crest);
+        world.xy+=.012*vec2(cos(3.*cycle+world.y),sin(4.*cycle+world.x));
+      }
+      #endif
       #if defined(CORAL) || defined(NEEDLE)
       paint=pigment;
       #endif
@@ -139,6 +149,9 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
     #ifdef NEEDLE
     flat in vec4 paint;
     uniform vec4 fleet[2];
+    #endif
+    #ifdef FANGS
+    uniform sampler2D ice;
     #endif
     out vec4 outColor;
     float fbm(vec2 p){
@@ -208,6 +221,33 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
       return vec4(c,exp(-.75*max(0.,d-.08)));
     }
     #endif
+    #ifdef FANGS
+    // Snow collects on the windward shelves. Exposed fracture faces
+    // catch blue light from below, with darker vertical fissures.
+    vec3 glacier(vec3 n) {
+      vec2 p=world.xy;
+      vec2 wall=vec2(p.x-.74*p.y,world.z-.08*p.x);
+      float sun=clamp(dot(n,normalize(vec3(-.73,-.36,.71))),0.,1.);
+      float speckle=noise((p+world.z*.5)*343.);
+      float drift=fbm(p*vec2(13.,25.)+p.yx*7.5);
+      float stripe=fbm(wall*vec2(158.,8.)+.24*drift);
+      float cut=smoothstep(.55,.79,stripe+.065*speckle);
+      float lamina=sin(331.*wall.y+3.1*drift+1.7*stripe);
+      vec3 face=mix(vec3(.025,.235,.415),vec3(.43,.88,.96),.22+sun*.69+.29*stripe);
+      face*=.96+.045*lamina+.096*speckle-.42*cut;
+      face+=vec3(.13,.23,.21)*smoothstep(.045,.13,world.z);
+      face=mix(vec3(.025,.48,.65),face,smoothstep(-.017,.044,world.z));
+      vec3 snow=mix(vec3(.43,.669,.86),vec3(1.04,1.055,1.05),sun+.077*drift);
+      float windswept=fbm((p+vec2(-p.y*.47,p.x*.44))*vec2(44.,116.)+.66*drift);
+      snow+=.28*(windswept-.47)+.084*(speckle-.5);
+      float seam=abs(sin(p.x*24.-p.y*17.+1.63*drift+.11*windswept));
+      float fault=1.-smoothstep(.014,.15,seam);
+      float snowpack=noise(p*vec2(6.,11.)+.65*drift);
+      snow-=vec3(.48,.23,.087)*fault*smoothstep(.28,.79,snowpack);
+      snow-=vec3(.155,.081,.038)*smoothstep(.57,.92,snowpack+.23*(windswept-.5));
+      return mix(face,snow,smoothstep(.51,.88,n.z+.13*(drift-.46)));
+    }
+    #endif
     #ifdef RED
     vec3 pumice(vec3 n){
       vec2 uv=world.xy+world.z*vec2(.63,-.72);
@@ -231,6 +271,9 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
       if(dot(normal,v)<0.)normal=-normal;
       vec3 sun=normalize(vec3(-.51,-.46,.83));
       if(stone){
+        #ifdef FANGS
+        outColor=vec4(glacier(normal),1.);
+        #endif
         #ifdef RED
         outColor=vec4(pumice(normal),1.);
         #endif
@@ -255,6 +298,20 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
       float silver=pow(max(dot(reflected,sun),0.),9.);
       float shine=pow(max(dot(reflected,sun),0.),61.);
       float light=clamp(.35+.48*crest+.45*warp+.48*(bump-.5),0.,1.);
+      #ifdef FANGS
+      // Sample the actual fractured coastline under the chop. The chart
+      // stores the submerged shelf, the waterline and the cast shadow.
+      vec2 q=p+.026*normal.xy+.029*warp;
+      vec3 coast=texture(ice,(q+vec2(4.,5.))/8.).rgb;
+      vec3 water=mix(vec3(.018,.074,.161),vec3(.085,.315,.44),light);
+      water=mix(water,vec3(.056,.68,.775),coast.r*(.71+.28*chop));
+      water*=1.-.48*coast.b;
+      water+=vec3(.23,.47,.54)*(.27*sky*sky+.31*(bump-.39));
+      water+=vec3(.72,.9,1.)*(.24*silver+.87*shine)*(.22+.82*grainy);
+      float lace=smoothstep(.44,.82,chop+.19*grainy+.25*crest);
+      float foam=coast.g*(.11+lace*.82)+.71*lace*smoothstep(.69,1.17,crest+.71*warp);
+      outColor=vec4(mix(water,vec3(.86,.976,1.),foam),1.);
+      #else
       vec4 site=shore(p);
       vec2 r=p-site.xy;
       float d=length(r)-site.z;
@@ -363,6 +420,7 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
       foam+=vec3(.28,.34,.31)*smoothstep(.53,.91,grainy+.19*chop)*surf;
       #endif
       outColor=vec4(mix(water,foam,froth),1.);
+      #endif
     }
   `);
   gl.linkProgram(program);
@@ -389,6 +447,16 @@ function portalOcean(surface,{kind,sites,triangles,reefs,cutters,dx,dy,wavelengt
   // Keep its depth buffer when drawing the breakers over the top.
   const offset=loc("offset"),fleet=loc("fleet[0]"),vessel=loc("vessel");
   const shore=loc("rocks[0]");
+  if(iceChart){
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,iceChart);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.uniform1i(loc("ice"),1);
+  }
   const bed=reef?gl.createTexture():null;
   if(reef){
     gl.activeTexture(gl.TEXTURE1);
