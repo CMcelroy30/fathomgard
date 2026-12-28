@@ -137,9 +137,12 @@ function createCoralScene(canvas) {
     const drop=.13+random()**2*2.52;
     colony(cos(a)*d,-.77+sin(a)*d-.44*drop,-drop,.035+random()**3*.142,random()-.5,0);
   }
-  let renderer;
+  const sites=reefs.slice(0,3);
+  sites.forEach((s,i)=>s.spin=i===1?-1:1);
+  const reefSea={dx:.39,dy:-.921,wavelength:.65};
+  let renderer,bounds;
   function init(){
-    try { renderer=reefRenderer(surface,reefs); }
+    try { renderer=portalOcean(surface,{kind:"coral",sites,reefs,...reefSea}); }
     catch(e){renderer=null;console.warn("Using the canvas reef",e)}
   }
   surface.addEventListener("webglcontextlost",e=>e.preventDefault());
@@ -150,6 +153,7 @@ function createCoralScene(canvas) {
   function layout(camera) {
     rim=portalRim(canvas,camera);
     view=rim.view;
+    bounds=oceanBounds(rim);
     return rim.labelAt(...view.project(-.06,-.73,.012));
   }
   function drift(reef){
@@ -205,6 +209,7 @@ function createCoralScene(canvas) {
     const bg=g.createRadialGradient(cx,cy,0,cx,cy,k*2.79);
     for(const [h,c] of [[0,"#052036"],[.38,"#083d59"],[.76,"#107b87"],[1,"#459da0"]])bg.addColorStop(h,c);
     g.fillStyle=bg;g.fillRect(0,0,rim.W,rim.H);
+    paintBlueSwell(g,view,time,sites);
     for(const item of [...reefs].sort((a,b)=>a.offset[1]*view.ss+a.z*view.cs-b.offset[1]*view.ss-b.z*view.cs)){
       const [x,y,z]=item.offset;
       const [sx,sy,k]=view.project(x,y,z),s=2*item.r*k;
@@ -237,10 +242,11 @@ function createCoralScene(canvas) {
     last=now;
     reefs.forEach(drift);
     rim.begin(g);
-    const rendered=renderer && renderer(view,time,rim);
+    const rendered=renderer && renderer(view,time/4.92,bounds);
     if(rendered)g.drawImage(surface,0,0,rim.W,rim.H);
     g.save();
     if(!rendered)simpleReef();
+    seaSpray(g,view,sites,time/4.92,reefSea,.58);
     life();
     g.restore();
     rim.end(g);
@@ -251,173 +257,4 @@ function createCoralScene(canvas) {
     last=0;
   }
   return {layout,draw,release,ready:true};
-}
-
-// Lit rock strata, rippling surface, and depth-dependent absorption.
-// The sea and the formations sample the same waterline and sunlight.
-function reefRenderer(canvas,reefs) {
-  const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,depth:true});
-  if(!gl)return null;
-  const program=gl.createProgram();
-  function shader(type,source){
-    const s=gl.createShader(type);
-    gl.shaderSource(s,"#version 300 es\nprecision highp float;\n"+source);
-    gl.compileShader(s);
-    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
-    gl.attachShader(program,s);
-  }
-  shader(gl.VERTEX_SHADER,`
-    layout(location=0) in vec3 local;
-    layout(location=1) in vec4 material;
-    uniform vec3 origin;
-    uniform mat4 projection;
-    uniform float t;
-    out vec3 point;
-    out vec3 stone;
-    flat out vec4 paint;
-    void main(){
-      paint=material;
-      point=material.a<0.?local:local+origin;
-      stone=local;
-      float wet=smoothstep(0.,.39,-point.z);
-      point.xy+=wet*.009*vec2(sin(29.*point.y+t*1.45),sin(19.*point.x+t*.81));
-      gl_Position=projection*vec4(point,1.);
-    }
-  `);
-  shader(gl.FRAGMENT_SHADER,`
-    in vec3 point;
-    in vec3 stone;
-    flat in vec4 paint;
-    uniform float t;
-    uniform vec3 eye;
-    uniform vec3 land[3];
-    uniform sampler2D grain;
-    out vec4 color;
-    float noise(vec2 p){
-      vec2 f=fract(p);
-      return textureLod(grain,(floor(p)+f*f*(3.-2.*f)+.5)/256.,0.).x;
-    }
-    float fbm(vec2 p) {
-      return .51*noise(p)+.27*noise(p*2.13)+.14*noise(p*4.16)+.08*noise(p*8.5);
-    }
-    float ridge(float x,float width){return 1.-smoothstep(0.,width,abs(x));}
-    // Each fragment below the waves looks out through the water surface
-    // at a different spot as the viewer passes across the opening.
-    float shelf(vec2 p,vec3 reef) {
-      vec2 d=p-reef.xy;
-      return length(d*vec2(.95,1.14))/reef.z;
-    }
-    void main(){
-      float d=max(0.,-point.z);
-      vec2 p=mix(point.xy,eye.xy,d/(eye.z+d));
-      vec2 current=vec2(t*.054,-t*.036);
-      float swell=fbm(p*2.86+current);
-      float ripple=noise(p*vec2(10.,22.)+.64*swell+t*.23);
-      float chop=noise(p*vec2(24.,48.)+1.27*ripple+t*.39);
-      float salt=noise(p*vec2(63.,100.)+chop-t*.51);
-      float sun=smoothstep(.6,.87,.42*ripple+.29*chop+.29*salt);
-      float shine=exp(-.45*dot(p+vec2(1.27,1.84),p+vec2(1.27,1.84)));
-      float shore=min(shelf(p,land[0]),min(shelf(p,land[1]),shelf(p,land[2])));
-      shore+=.47*(swell-.54)+.15*(ripple-.5);
-      float bank=exp(-1.02*max(0.,shore-.78));
-      float cove=length((p+vec2(.03,.23))*vec2(.83,.93));
-      float edge=smoothstep(.22,2.86,cove+.91*(swell-.54));
-      vec3 deep=mix(vec3(.012,.081,.164),vec3(.055,.399,.46),edge);
-      vec3 sea=mix(deep,vec3(.031,.72,.70),bank*.89);
-      vec3 reflection=vec3(.66,.93,.93)*(sun*(.24+.43*shine)+.12*shine);
-      reflection+=vec3(.06,.18,.18)*(.5*chop+.38*swell+.12*salt);
-      float glimmer=fbm(p*9.+.39*vec2(swell,ripple)-current);
-      float lace=ridge(glimmer-.49,.066)*smoothstep(.19,.82,chop);
-      float surf=ridge(shore-1.02-.044*sin(t*1.6+3.*ripple),.24);
-      float foam=surf*(.42+.58*salt)*smoothstep(.15,.72,ripple+.31*chop);
-      sea+=vec3(.41,.69,.64)*lace*(.04+.4*bank);
-      sea+=vec3(.11,.22,.26)*(swell-.5);
-      if(paint.a<0.){
-        color=vec4(mix(sea+reflection,vec3(.96,1.,.97),foam),1.);
-        return;
-      }
-      vec3 N=normalize(cross(dFdx(point),dFdy(point)));
-      if(dot(eye-point,N)<0.)N=-N;
-      vec2 s=stone.xy+stone.z*vec2(.47,-.79);
-      float rough=fbm(s*75.);
-      float veins=fbm(s*vec2(27.,119.)+.66*rough);
-      float grit=noise(s*465.);
-      float light=max(dot(N,normalize(vec3(-.59,-.36,.87))),0.);
-      float wet=smoothstep(-.016,.046,-point.z);
-      float lustre=pow(max(0.,dot(N,normalize(vec3(-.31,.13,.96)))),13.);
-      float caustic=ridge(fbm(p*13.+t*.26+.33*sin(p*31.-t*.32))-.49,.052);
-      float scale=.81*rough+.62*veins+.28*grit;
-      vec3 c;
-      if(paint.a==0.) {
-        vec3 chalk=mix(vec3(.45,.32,.25),vec3(.93,.83,.58),veins);
-        vec3 slate=mix(vec3(.056,.108,.15),vec3(.35,.56,.56),veins);
-        vec3 rock=mix(chalk,slate,wet);
-        float seam=smoothstep(.55,.75,rough-.18*veins+.19*paint.r);
-        rock=mix(rock,vec3(.48,.19,.085),.64*seam);
-        c=rock*(.24+light*.95+paint.b*.12)*max(.09,scale*1.32-.26);
-        c+=vec3(.56,.88,.94)*lustre*(.08+.29*grit);
-        c+=vec3(.3,.74,.72)*caustic*light*wet*.33;
-        c+=vec3(.17,.48,.4)*smoothstep(.82,.97,veins+grit*.27)*wet;
-        c+=vec3(.57,.82,.79)*ridge(point.z+.022*(rough-.5),.023)*(.3+.9*veins);
-        c+=vec3(.15,.94,1.)*smoothstep(.78,.99,grit*rough+.2*veins)*wet;
-      } else {
-        float tip=step(2.5,paint.a);
-        c=paint.rgb*(.44+.42*light+.35*tip+.44*grit);
-        c+=vec3(.28,.28,.22)*(tip+.3*light)*rough;
-        c*=.85+.15*sin(t*.86+point.x*17.)*wet;
-      }
-      // Red light disappears first. Farther down the column, the small
-      // colonies become silhouettes beneath the caustics on the surface.
-      vec3 transmission=exp(-d*vec3(2.12,1.31,1.05));
-      vec3 scattered=mix(deep,sea,.31);
-      c=mix(scattered,c,transmission);
-      c+=wet*reflection;
-      c=mix(c,vec3(.91,1.,.95),wet*foam*.68);
-      color=vec4(c,1.);
-    }
-  `);
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
-  const variable=n=>gl.getUniformLocation(program,n);
-  const origin=variable("origin"),eye=variable("eye"),projection=variable("projection"),clock=variable("t");
-  let seed=117;
-  const pixels=Uint8Array.from({length:65536},()=>((seed=Math.imul(seed,1664525)+1013904223)>>>24));
-  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,256,256,0,gl.RED,gl.UNSIGNED_BYTE,pixels);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  const land=variable("land[0]");
-  const quad=[-16,-16,0,0,0,0,-1, 16,-16,0,0,0,0,-1, -16,16,0,0,0,0,-1, 16,16,0,0,0,0,-1];
-  const vertices=new Float32Array(reefs.reduce((total,item)=>total+item.body.length,quad.length));
-  vertices.set(quad);
-  let cursor=quad.length;
-  for(const item of reefs){
-    vertices.set(item.body,cursor);
-    item.first=cursor/7;
-    cursor+=item.body.length;
-  }
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);
-  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
-  return (view,time,rim)=>{
-    if(gl.isContextLost())return false;
-    const size=Math.min(1216,Math.round(rim.W*rim.DPR));
-    if(canvas.width!==size)canvas.width=canvas.height=size;
-    gl.viewport(0,0,size,size);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.uniform3fv(eye,view.eye);
-    gl.uniform3fv(land,reefs.slice(0,3).flatMap(item=>[item.offset[0],item.offset[1],item.r]));
-    gl.uniformMatrix4fv(projection,false,view.matrix);
-    gl.uniform1f(clock,time);
-    gl.disable(gl.DEPTH_TEST);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-    gl.enable(gl.DEPTH_TEST);
-    for(const item of reefs){
-      gl.uniform3fv(origin,item.offset);
-      gl.drawArrays(gl.TRIANGLES,item.first,item.body.length/7);
-    }
-    return true;
-  };
 }

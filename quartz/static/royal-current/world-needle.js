@@ -1,6 +1,6 @@
 // An off-axis view beneath the chart. Keep the procedural scenery and its
 // buffers out of the initial atlas load until the Needle comes into view.
-function createNeedleScene(canvas, ready) {
+function createNeedleScene(canvas) {
   "use strict";
   const ctx=canvas.getContext("2d"), pi=Math.PI, tau=2*pi;
   const {cos,sin,sqrt,abs,min,max,pow,exp,floor,round,hypot}=Math;
@@ -40,8 +40,8 @@ function createNeedleScene(canvas, ready) {
   // elevations so the shape remains continuous from every viewpoint.
   const islands=[];
   function crag(x,y,h,r,n=12,main=false) {
-    const rings=main?[[0,1],[.036,.94],[.106,.81],[.135,.78],[.153,.69],[.27,.53],[.31,.53],[.35,.44],[.432,.38],[.461,.41],[.494,.32],[.62,.24],[.68,.21],[.72,.2],[.84,.15],[.93,.085],[1,.018]]:
-      [[0,1],[.08,.86],[.18,.7],[.23,.6],[.38,.51],[.43,.4],[.68,.29],[.91,.14],[1,.022]];
+    const rings=main?[[-.085,1.04],[0,1],[.036,.94],[.106,.81],[.135,.78],[.153,.69],[.27,.53],[.31,.53],[.35,.44],[.432,.38],[.461,.41],[.494,.32],[.62,.24],[.68,.21],[.72,.2],[.84,.15],[.93,.085],[1,.018]]:
+      [[-.42,1.05],[0,1],[.08,.86],[.18,.7],[.23,.6],[.38,.51],[.43,.4],[.68,.29],[.91,.14],[1,.022]];
     const cut=random()*tau,shift=(random()-.48)*r*.32,lean=(random()-.4)*r*.33;
     const flutes=Array.from({length:n},(_,i)=>[cut+tau*(i+.32*random())/n,.7+.5*random(),random()]);
     const verts=[],faces=[];
@@ -50,7 +50,7 @@ function createNeedleScene(canvas, ready) {
       for(let i=0;i<n;i++){
         const [a,size,groove]=flutes[i], b=a+twist;
         const radius=r*w*size*(.92+random()*.19);
-        const nz=z===0?0:z===1?1:z+.019*(random()-.45)+.016*sin(a*2+5*z);
+        const nz=z<=0?z:z===1?1:z+.019*(random()-.45)+.016*sin(a*2+5*z);
         verts.push([x+cos(b)*radius+z*shift,y+.86*sin(b)*radius+z*lean,h*nz]);
       }
     }
@@ -85,28 +85,86 @@ function createNeedleScene(canvas, ready) {
       crag(x+d*cos(a),y+.82*d*sin(a),h*(.08+.36*random()),r*(.2+.4*random()),8);
     }
   }
-  cluster(-1.97,-2.34,.89,.40);
-  cluster(.58,-2.79,.62,.26);
-  cluster(1.73,-1.61,1.03,.35);
-  cluster(-1.17,-1.02,.99,.31);
-  cluster(-.79,-1.28,.48,.20);
-  cluster(1.04,-.68,.71,.30);
-  cluster(1.43,-.46,.36,.15,2);
-  crag(.02,0,1.84,.59,26,true);
-  crag(-.34,-.14,1.01,.20); crag(.32,.04,.82,.22);
-  crag(-.36,.14,.75,.23); crag(.21,.31,.45,.18);
-  crag(.52,.09,.41,.155); crag(-.56,.24,.27,.125);
-  for(let i=0;i<12;i++) {
-    const a=pi*(i/12)+.08;
-    crag(.51*cos(a),.41*sin(a),.08+.25*random(),.08+.095*random(),8);
+  // An unobstructed annulus around the one broad foot. The lowest ledges
+  // are contiguous with the Needle. All other Keelspires lie beyond the lane.
+  crag(0,0,2.06,.516,43,true);
+  for(let i=0;i<13;i++){
+    const a=i*tau/13+.05, h=.19+.7*random(),r=.116+.084*random();
+    const d=.485-.152*h;
+    crag(d*cos(a),.89*d*sin(a),h,r,13);
   }
-  cluster(-1.63,.34,.46,.21,3);
-  cluster(1.46,.76,1.18,.34);
-  cluster(-1.12,1.48,1.59,.35);
-  cluster(-.79,1.62,.72,.21,2);
-  cluster(.61,1.72,1.32,.31,3);
-  cluster(1.12,1.62,.45,.17,3);
+  const sites=[{x:0,y:0,r:.514,spin:1}];
+  const outliers=[
+    [-1.47,-1.54,.585,.177],[1.35,-1.76,.465,.144],
+    [-.31,-3.68,.52,.222],[1.08,-3.46,.31,.11],
+    [-2.14,.12,.84,.22],[2.15,.53,.69,.19],
+    [-1.58,1.56,.71,.19],[1.46,1.62,.56,.155]
+  ];
+  for(const [x,y,h,r] of outliers){
+    cluster(x,y,h,r,3);
+    sites.push({x,y,r,spin:x<0?1:-1});
+  }
   islands.sort((a,b)=>a.y-b.y);
+  const triangles=[];
+  for(const m of islands)for(const {u,v,w} of m.faces){
+    for(const i of [u,v,w]){
+      const [x,y,z]=m.verts[i];
+      triangles.push([x,y,z,0,0,0,0]);
+    }
+  }
+  // Independent courses, expressed in the same units as the Keelspires.
+  // The second boat sails in the opposite direction on the outer circuit.
+  const courses=[{radius:1.01,phase:2.32,rate:-.114},{radius:1.264,phase:-.69,rate:.091}];
+  const fleet=new Float32Array(8);
+  function sail(t){
+    courses.forEach(({radius,phase,rate},i)=>{
+      const a=phase+t*rate,s=Math.sign(rate);
+      fleet.set([radius*cos(a),radius*sin(a),-s*sin(a),s*cos(a)],4*i);
+    });
+  }
+  function cutterMesh(vessel){
+    const body=[];
+    const plank=[.27,.111,.055],gold=[.94,.64,.31],mast=[.19,.105,.064];
+    function tri(a,b,c,color){
+      for(const v of [a,b,c])body.push(...v,...color,1);
+    }
+    function quad(a,b,c,d,color){
+      tri(a,b,c,color);tri(a,c,d,color);
+    }
+    const deck=[[-.106,-.025],[-.067,-.041],[.047,-.035],[.136,0],[.047,.035],[-.067,.041],[-.106,.025]];
+    const rail=(i,h,f=1)=>[deck[i][0]*f,deck[i][1]*f,h];
+    for(let i=0;i<deck.length;i++){
+      const j=(i+1)%deck.length;
+      quad(rail(i,-.044,.7),rail(j,-.044,.7),rail(j,.038),rail(i,.038),plank);
+      quad(rail(i,.026,1.02),rail(j,.026,1.02),rail(j,.037,1.02),rail(i,.037,1.02),gold);
+      tri(rail(i,.038),rail(j,.038),[0,0,.038],[.62,.36,.17]);
+    }
+    quad([-.005,-.004,.02],[.005,.004,.02],[.005,.004,.28],[-.005,-.004,.28],mast);
+    quad([-.005,.004,.02],[.005,-.004,.02],[.005,-.004,.28],[-.005,.004,.28],mast);
+    const cloth=vessel?[.98,.206,.093]:[1.,.967,.772];
+    const shade=vessel?[.72,.07,.036]:[.886,.656,.376];
+    // Bent panels catch the wind, with a narrow jib ahead of the mast.
+    const side=vessel?1:-1;
+    for(const [height,foot,reach] of [[.207,.126,.051],[.256,-.116,-.072]]){
+      const panel=(u,v)=>[foot*u,side*(reach*u+.035*sin(pi*u)*(1-v)),.056+(height-.056)*v*(1-u)+.015*u];
+      for(let j=0;j<6;j++){
+        const a=j/6,b=(j+1)/6;
+        quad(panel(a,0),panel(b,0),panel(b,1),panel(a,1),j<2?shade:cloth);
+      }
+    }
+    tri([0,0,.28],[0,0,.244],[-.062,.024,.27],vessel?[1,.86,.45]:[.98,.181,.06]);
+    return {body:new Float32Array(body),vessel};
+  }
+  const surface=buffer(),cutters=[cutterMesh(0),cutterMesh(1)];
+  const needleSea={dx:.48,dy:-.877,wavelength:.785};
+  let render,bounds;
+  function init(){
+    try{render=portalOcean(surface,{kind:"needle",sites,triangles,cutters,...needleSea})}
+    catch(e){render=null;console.warn("Using the canvas Needle",e)}
+  }
+  surface.addEventListener("webglcontextlost",e=>e.preventDefault());
+  surface.addEventListener("webglcontextrestored",init);
+  init();
   const models=islands.map(s=>({...s,screen:s.verts.map(()=>[0,0,0])}));
   function rocks(g,back){
     for(const m of models) {
@@ -115,6 +173,7 @@ function createNeedleScene(canvas, ready) {
       if(abs(projected[0]-W/2)>R*1.75+m.r*projected[2])continue;
       for(let i=0;i<m.verts.length;i++)m.screen[i]=project(...m.verts[i]);
       for(const mesh of m.faces) {
+        if(mesh.u<m.n || mesh.v<m.n || mesh.w<m.n)continue; // Submerged skirt
         const a=m.screen[mesh.u], b=m.screen[mesh.v], c=m.screen[mesh.w];
         if((b[0]-a[0])*(c[1]-a[1])<(c[0]-a[0])*(b[1]-a[1]))continue;
         g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.lineTo(c[0],c[1]);g.closePath();
@@ -126,12 +185,11 @@ function createNeedleScene(canvas, ready) {
   // An unwrapped sea plane. Its perspective is evaluated one scanline
   // at a time so a pan can look behind either side of the mountains.
   let water;
-  const texels=120;
-  function* makeSea(){
+  const texels=62;
+  function makeSea(){
     const N=texels*10, c=buffer(N),g=c.getContext("2d");
     const pixels=g.createImageData(N,N),data=pixels.data;
     for(let i=0;i<N;i++){
-      if(i%8===0)yield;
       const y=i/texels-7;
       for(let j=0;j<N;j++){
         const x=j/texels-5;
@@ -150,7 +208,6 @@ function createNeedleScene(canvas, ready) {
       }
     }
     g.putImageData(pixels,0,0);
-    yield;
     g.translate(5*texels,7*texels);g.scale(texels,texels);
     g.lineCap="round";
     for(const s of islands){
@@ -170,7 +227,7 @@ function createNeedleScene(canvas, ready) {
     }
     for(const s of islands) {
       const {x,y,r,verts,n}=s;
-      const outline=verts.slice(0,n);
+      const outline=verts.slice(n,2*n);
       for(let j=0;j<3;j++){
         const c=j===0?"#e8fff4d7":j===1?"#befff4ac":"#b8fff962";
         for(let i=0;i<n*2;i++){
@@ -200,21 +257,9 @@ function createNeedleScene(canvas, ready) {
       g.drawImage(water,(5+sx)*texels,(7+y)*texels,width*texels,max(1,dy*stride*texels),left,row,right-left,stride+.15);
     }
   }
-  const glints=Array.from({length:480},()=>[random()*5-2.5,random()*5.5-3.8,random()*tau,random()*.043+.006]);
-  function seaLight(g,t) {
-    for(const [a,b,c,d] of glints){
-      const alpha=.56*pow(.5+.5*sin(1.9*t+c+2*b),6);
-      if(alpha<.06)continue;
-      const p=project(a+.023*sin(b*3+t),b+.024*cos(c+t));
-      g.globalAlpha=alpha;
-      line(g,p,[p[0]+d*p[2],p[1]-.4],"#ffffe6",.7+alpha*.8);
-    }
-    g.globalAlpha=1;
-  }
-  function cutter(g,t,far=false){
-    const phase=t*.084,x=far ? .086+.009*sin(phase) : -.77+.28*sin(phase),
-      y=far ? -1.214+.015*cos(phase) : .58+.10*cos(phase*.81),z=.008*sin(2*t);
-    const angle=far ? .22+.045*sin(t*.37) : -.45+.16*sin(phase*.88);
+  function cutter(g,t,far){
+    const j=far*4,x=fleet[j],y=fleet[j+1],z=.012*sin(2*t+j);
+    const angle=Math.atan2(fleet[j+3],fleet[j+2]);
     const size=far ? .94 : 1;
     const boat=(u,v,h=0)=>project(x+size*(u*cos(angle)-v*sin(angle)),y+size*(u*sin(angle)+v*cos(angle)),size*h+z);
     for(let j=0;j<44;j++){
@@ -246,9 +291,9 @@ function createNeedleScene(canvas, ready) {
   function cloudBand(g,t,front){
     for(const [phase,dev,size,density] of clouds){
       const a=t*.09+phase;
-      if((sin(a)>0)!==front)continue;
+      if((sin(a)>0)!==front || (!front && abs(cos(a))<.41))continue;
       const d=.52+dev*.21+.046*sin(3*a+.07*t);
-      const point=project(.018+d*cos(a),d*sin(a),1.34+.022*cos(5*a)+dev*.052);
+      const point=project(.018+d*cos(a),d*sin(a),1.47+.022*cos(5*a)+dev*.052);
       const r=point[2]*(.025+size*.18);
       g.globalAlpha=(.12+density*.29)*(.20+.8*pow(cos(phase*2.5),2));
       g.drawImage(wisp,point[0]-r,point[1]-r*.36,r*2,r*.72);
@@ -272,57 +317,61 @@ function createNeedleScene(canvas, ready) {
       g.fillStyle="#fffce8";g.shadowColor="#052833";g.shadowBlur=2;g.shadowOffsetY=1;g.fill();g.restore();
     }
   }
-  const layers=[buffer(),buffer(),buffer()];
-
-  const prepare=c=>{
+  // Keep a painted water and rock pass only on devices without WebGL.
+  const layers=[];
+  let needsPaint=true;
+  function prepare(c){
     const g=c.getContext("2d");g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);
     g.lineJoin="round";g.lineCap="round";return g;
-  };
-
-  const drawLayer=c=>ctx.drawImage(c,0,0,W,H);
-  let lastFrame=0, time=0;
-
-  // Build the sea texture in small batches. Nothing in this miniature
-  // advances the voyage clock or uses the simulation's random numbers.
-  const texture=makeSea();
-  function batch() {
-    const until=performance.now()+6;
-    do {
-      const next=texture.next();
-      if(next.done) {
-        water=next.value;
-        ready();
-        return;
-      }
-    } while(performance.now()<until);
-    setTimeout(batch,0);
   }
-  setTimeout(batch,0);
-
+  let lastFrame=0,time=0;
   function layout(camera) {
     R=camera.r;
-    rim=portalRim(canvas,camera,layers);
+    rim=portalRim(canvas,camera);
     ({W,H,DPR,iris}=rim);
     project=rim.view.project;
+    bounds=oceanBounds(rim);
+    needsPaint=true;
+    return rim.labelAt(...project(0,0,.54));
+  }
+  function paintLayers(){
+    // A still texture underneath the animated surface, made once.
+    if(!layers.length)layers.push(buffer(),buffer(),buffer());
+    for(const c of layers)if(c.width!==canvas.width)c.width=c.height=canvas.width;
+    if(!water)water=makeSea();
     paintSea(prepare(layers[0]));
     rocks(prepare(layers[1]),true);
     rocks(prepare(layers[2]),false);
-    return rim.labelAt(...project(.02,0,.6));
+    needsPaint=false;
   }
+  const drawLayer=c=>ctx.drawImage(c,0,0,W,H);
   function draw(now) {
     if(lastFrame)time+=min((now-lastFrame)/1000,.06);
     lastFrame=now;
     const g=ctx;
+    sail(time);
     rim.begin(g);
-    drawLayer(layers[0]);seaLight(g,time);
-    drawLayer(layers[1]);cutter(g,time,true);cloudBand(g,time,false);
-    drawLayer(layers[2]);cutter(g,time);cloudBand(g,time,true);
+    if(render && render(rim.view,time/4.75,bounds,fleet)){
+      g.drawImage(surface,0,0,W,H);
+      cloudBand(g,time,false);
+    }else{
+      if(needsPaint)paintLayers();
+      drawLayer(layers[0]);
+      paintBlueSwell(g,rim.view,time,sites);
+      drawLayer(layers[1]);
+      for(let i=0;i<2;i++)if(fleet[i*4+1]<0)cutter(g,time,i);
+      cloudBand(g,time,false);
+      drawLayer(layers[2]);
+      for(let i=0;i<2;i++)if(fleet[i*4+1]>=0)cutter(g,time,i);
+    }
+    seaSpray(g,rim.view,sites,time/4.75,needleSea);
+    cloudBand(g,time,true);
     birds(g,time);
     rim.end(g);
   }
-  function release() {
-    for(const c of [canvas,...layers])c.width=c.height=1;
+  function release(){
+    for(const c of [canvas,surface,...layers])c.width=c.height=1;
     lastFrame=0;
   }
-  return {layout,draw,release,get ready(){return !!water}};
+  return {layout,draw,release,ready:true};
 }
