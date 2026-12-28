@@ -16,6 +16,7 @@
   const { width, height, edges, ships } = window.ROYAL_ROUTES;
   const sea = byId("sea");
   const world = byId("world");
+  const ink = byId("mapInk");
   const portals = MapPortals;
   const params=new URLSearchParams(location.search);
   let minZoom=1;
@@ -614,46 +615,34 @@
     view.scale=w/width;
     view.scaleY=h/height;
     if (pinned && view.zoom>1) trackShip();
-    const edgeX=Math.max(0,(w-sea.clientWidth)/2);
-    const edgeY=Math.max(0,(h-sea.clientHeight)/2);
+    // Let the camera look past every shore. Ease in from the fitted map
+    // to a bounded strip of sky. The usable view is above the timeline.
+    const W=sea.clientWidth,H=sea.clientHeight;
+    const cy=(upper+lower-44)/2;
+    const panStart=Math.max(openingZoom,1);
+    const room=ease(clamp((view.zoom-panStart)/(1.87-panStart),0,1));
+    const edgeX=Math.max(0,(w-W)/2+.38*W*room);
+    const north=Math.max(0,(h-H)/2+room*(cy-.09*H));
+    const south=Math.max(0,(h-H)/2+room*(H-cy-.09*H));
     view.x=clamp(view.x,-edgeX,edgeX);
-    view.y=clamp(view.y,-edgeY,edgeY);
-    view.left=(sea.clientWidth-w)/2+view.x;
-    view.top=(sea.clientHeight-h)/2+view.y;
-    // Center the opening chart between the controls. Portrait exposes the
-    // northern and southern edges for longer, so retain their starlight.
-    const rimEnd=portrait ? Math.max(2,sea.clientHeight/baseHeight) : 1.5;
-    const rim=ease(clamp((rimEnd-view.zoom)/(rimEnd-openingZoom),0,1));
-    const weight=portrait ? rim : ease(clamp((1-view.zoom)/(1-minZoom),0,1));
-    view.top+=weight*(upper+lower-sea.clientHeight)/2;
-    world.style.width = w+"px";
-    world.style.height = h+"px";
+    view.y=clamp(view.y,-south,north);
+    view.left=(W-w)/2+view.x;
+    view.top=(H-h)/2+view.y;
+    const level=portrait?Math.max(2,H/baseHeight):1;
+    const weight=ease(clamp((level-view.zoom)/(level-openingZoom),0,1));
+    view.top+=weight*(upper+lower-H)/2;
+    ink.style.width = world.style.width = w+"px";
+    ink.style.height = world.style.height = h+"px";
     const wasOpen=portals.active;
     const viewPortals=!pinned && byId("showPlaces").checked;
-    portals.update(view.left,view.top,w,h,upper,lower,viewPortals);
-    // A tilted chart needs a little more ocean beyond its top corners.
-    // Keep the edge in view when approaching the western and eastern reefs.
-    const far=portals.unproject(0,0);
-    if(far.x<0 && w>=sea.clientWidth-2*far.x) {
-      const x=clamp(view.x,-edgeX-far.x,edgeX+far.x);
-      const y=h>=sea.clientHeight-far.y?Math.min(view.y,edgeY+far.y):view.y;
-      if(x!==view.x || y!==view.y) {
-        view.left+=x-view.x;view.top+=y-view.y;
-        view.x=x;view.y=y;
-        portals.update(view.left,view.top,w,h,upper,lower,viewPortals);
-      }
-    }
+    portals.update(view.left,view.top,w,h,upper,lower,viewPortals,zoomMotion?.flight,portalAim);
     if(!portals.active && wasOpen && !pinned && !zoomMotion?.flight)portalReturn=null;
     if(portals.active && !wasOpen)hideLandmark();
-    world.style.transform=portals.chart(view.left,view.top,w,h,sea.clientWidth,sea.clientHeight);
+    ink.style.transform=world.style.transform=portals.chart(view.left,view.top,w,h,W,H);
     byId("zoomIn").disabled = view.zoom>=limit;
     byId("zoomOut").disabled = view.zoom<=minZoom;
-    // The border stays registered to the painting. Fade the stars, mask and
-    // reflected colour together, using the camera's actual intermediate zoom.
-    world.style.setProperty("--rim",rim);
-    world.classList.toggle("close-up",view.zoom>=rimEnd);
     sea.classList.toggle("zoomed",view.zoom>1);
-    world.style.setProperty("--place-size",clamp(15*view.scale,10,22)/view.scale+"px");
+    ink.style.setProperty("--place-size",clamp(15*view.scale,10,22)/view.scale+"px");
     layers.draw(elapsed,view.scale);
     placeMarkers();
     locateCard();
@@ -702,7 +691,7 @@
       portalReturn=null;
     }
     const start=performance.now();
-    zoomMotion={start,last:start,to:dest.zoom,duration:enter?1360:1000,flight:{enter,keyboard,from,dest,place}};
+    zoomMotion={start,last:start,to:dest.zoom,duration:enter?1360:1000,flight:{enter,keyboard,from,dest,place,previous:enter?portals.active:null}};
     if(reduceMotion.matches)zoomTick(start+zoomMotion.duration);
     else zoomFrame=requestAnimationFrame(zoomTick);
   }
@@ -768,18 +757,27 @@
   const intendedZoom=()=>zoomMotion?.to ?? view.zoom;
   function aimAtPortal(x,y) {
     if(pinned || !byId("showPlaces").checked)return;
-    if(!portals.active)for(const place of portals.places) {
+    if(portalAim && Math.hypot(x-(portalAim.cursorX??portalAim.x),y-(portalAim.cursorY??portalAim.y))>80)portalAim=null;
+    if(portalAim)return;
+    let best=1,chosen;
+    for(const place of portals.places) {
       const box=place.button.getBoundingClientRect();
-      if(Math.hypot((box.x+box.width/2-x)/Math.max(42,box.width/2),
-                    (box.y+box.height/2-y)/Math.max(42,box.height/2))<1) {
-        portalAim={x,y,place};
-        return;
-      }
+      const distance=Math.hypot((box.x+box.width/2-x)/Math.max(42,box.width/2),
+                                (box.y+box.height/2-y)/Math.max(42,box.height/2));
+      if(distance<best){best=distance;chosen=place}
     }
-    if(portalAim && Math.hypot(x-portalAim.x,y-portalAim.y)>80)portalAim=null;
+    if(chosen && chosen!==portals.active){
+      // Start exactly where the destination is now, even when the pointer
+      // crosses to another landmark halfway through a wheel gesture.
+      const start=view.zoom/portalTarget(chosen).zoom;
+      portalAim={place:chosen,previous:portals.active,cursorX:x,cursorY:y,
+        x:view.left+chosen.x*width*view.scale,y:view.top+chosen.y*height*view.scaleY,
+        start:Math.max(.22,start),finish:Math.max(.66,start+.34)};
+    }
   }
   // Keep the exact fitted view as a stop between the buffer and close-ups.
   function zoomStep(zoom){
+    portalAim=null;
     const center=portals.center();
     // The chart edge can push a shrinking portal off center. Guide it
     // back as space becomes available, including at the southern ice.

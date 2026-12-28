@@ -170,31 +170,24 @@ const MapPortals=(()=>{
     return t*t*(3-2*t);
   };
   const fullPitch=.51;
-  function framing(upper,lower,place) {
+  function framing(upper,lower) {
     const W=sea.clientWidth,H=sea.clientHeight;
     const r=Math.max(54,Math.min(.395*W,.50*(lower-upper-44)));
     const cy=(upper+lower-44)/2-r*.075;
     const f=Math.max(3.34*r,H*1.25,.6*W);
-    let span=Math.max(W*4.75,H*3.6);
-    if(place){
-      // Leave room for the far edge of the tilted chart on tall screens.
-      // This only changes the map under the window, never the scene angle.
-      const top=cy/(Math.cos(fullPitch)-cy*Math.sin(fullPitch)/f);
-      const height=Math.max(top/place.y,(H-cy)/(1-place.y));
-      span=Math.max(span,1.065*height*WorldChart.width/WorldChart.height);
-    }
+    const span=Math.max(W*4.75,H*3.6);
     return {W,H,r,cy,f,span:Math.min(WorldChart.width,span)};
   }
   function focus(upper,lower,baseWidth,place=current,keepOffset=false) {
     const {x,y}=place;
-    const frame=framing(upper,lower,place);
+    const frame=framing(upper,lower);
     const w=Math.min(WorldChart.width,frame.span*(keepOffset?camera.zoom:1));
     const scale=keepOffset?frame.r/camera.r:0;
     return {zoom:w/baseWidth,x:(.5-x)*w+(keepOffset?camera.x*scale:0),
       y:(.5-y)*w*WorldChart.height/WorldChart.width+frame.cy-frame.H/2+(keepOffset?camera.y*scale:0)};
   }
   function aim(upper,lower,w,{place,x,y,start=.22,finish=.82}){
-    const {W,H,cy,span}=framing(upper,lower,place);
+    const {W,H,cy,span}=framing(upper,lower);
     const blend=smooth(start,finish,w/span);
     return {
       x:(.5-place.x)*w+(x-W/2)*(1-blend),
@@ -245,33 +238,45 @@ const MapPortals=(()=>{
   document.addEventListener("visibilitychange",schedule);
   reduced.addEventListener("change",schedule);
 
-  function update(left,top,w,h,upper,lower,enabled) {
+  function update(left,top,w,h,upper,lower,enabled,flight,aim) {
     const {W,H,r,cy,f,span}=framing(upper,lower);
     // The chart has one pitch at each scale, even between landmarks, with
     // the places layer hidden, or when following a ship. Only the aperture
     // depends on where a particular landmark sits on the screen.
-    const chartZoom=w/span;
-    if(!camera.pitch && !current && chartZoom<.31)return;
-    const pitch=fullPitch*smooth(.33,.95,chartZoom);
+    const zoom=w/span;
+    if(!camera.pitch && !current && zoom<.31)return;
+    const pitch=fullPitch*smooth(.33,.95,zoom);
     const cx=W/2;
-    let near=0,px=0,py=0,closest=null,best=0;
-    if(enabled && chartZoom>.31)for(const p of places) {
-      const dx=left+w*p.x-cx,dy=top+h*p.y-cy;
-      const weight=(1-smooth(Math.max(.96*r,W*.255),W*.5+.2*r,Math.abs(dx)))*
-        (1-smooth(.60*r,H*.48,Math.abs(dy)));
-      // When two openings overlap, prefer the one nearest the aim point.
-      // The edge fade alone favours Glasswater over the far southern ice.
-      const score=weight/(r*r+dx*dx+dy*dy);
-      if(score>best){best=score;near=weight;closest=p;px=dx;py=dy}
+    let near=0,px=0,py=0,closest=null;
+    if(enabled && zoom>.36){
+      // Work in the tilted chart's local plane. A click or guided zoom
+      // should never fly through an unrelated landmark on its way there.
+      const rx=W*.5+.2*r,ry=H*.48;
+      const guide=flight || aim;
+      let best=Infinity;
+      for(const p of places){
+        if(guide && p!==guide.place && p!==guide.previous)continue;
+        const x=left+w*p.x-cx,y=top+h*p.y-cy;
+        const d=(x/rx)**2+(y/ry)**2;
+        if(d<best){best=d;closest=p;px=x;py=y}
+      }
+      near=(1-smooth(Math.max(.96*r,W*.255),rx,Math.abs(px)))*
+        (1-smooth(.60*r,ry,Math.abs(py)));
+      // Measure the distance to each halfway line as a fraction of the
+      // separation. Close the ring on both sides of that line, even when
+      // both landmarks would otherwise be fully visible. No time lag on pan.
+      for(const p of places){
+        if(p===closest)continue;
+        const dx=w*(p.x-closest.x)/rx,dy=h*(p.y-closest.y)/ry;
+        const margin=1+2*(px/rx*dx+py/ry*dy)/(dx*dx+dy*dy);
+        near=Math.min(near,smooth(.075,.73,margin));
+      }
     }
-    const zoom=closest?w/framing(upper,lower,closest).span:chartZoom;
-    // The view inside grows a little with zoom, while the opening in
-    // the chart expands over it. Rolling the wheel back retraces the reveal.
-    const open=smooth(.435,.822,zoom)*near;
+    const open=smooth(.36,.80,zoom)*near;
     const rad=r*(.65+.39*smooth(.38,1.02,zoom));
     const iris=8+(rad-8)*open;
     const next=open>0?closest:null;
-    if(closest)closest.warm();
+    if(next)next.warm();
     if(current!==next) {
       if(current) {
         const old=current;
@@ -310,6 +315,7 @@ const MapPortals=(()=>{
   }
   function chart(left,top,w,h,W,H) {
     const c=camera;
+    AstralSea.draw({left,top,w,h,W,H},c);
     if(!c.pitch) {
       WorldChart.draw(left,top,w,h,W,H);
       return "translate("+left+"px,"+top+"px)";

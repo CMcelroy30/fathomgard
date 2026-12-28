@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=ice1">
+  <link rel="stylesheet" href="atlas.css?v=astral2">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -17,7 +17,7 @@
   <script defer src="sea-view.js"></script>
   <script defer src="timeline.js?v=brass1"></script>
   <script defer src="chart.js?v=16k"></script>
-  <script defer src="astral.js?v=astral1"></script>
+  <script defer src="astral.js?v=astral2"></script>
   <script defer src="portal-ocean.js?v=ice1"></script>
   <script defer src="world-needle.js?v=swell1"></script>
   <script defer src="maelstrom.js?v=aerial1"></script>
@@ -25,8 +25,8 @@
   <script defer src="glasswater.js?v=aerial1"></script>
   <script defer src="red-sea.js?v=swell1"></script>
   <script defer src="fangs.js?v=ice1"></script>
-  <script defer src="portals.js?v=ice1"></script>
-  <script defer src="atlas.js?v=ice1"></script>
+  <script defer src="portals.js?v=astral2"></script>
+  <script defer src="atlas.js?v=astral2"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -93,6 +93,9 @@
       <div id="world">
         <img id="chart" src="assets/sea-16k/world.webp" alt="Fathomgard" draggable="false" fetchpriority="high">
         <div id="tiles" aria-hidden="true"></div>
+      </div>
+      <div id="astralRim" aria-hidden="true"><canvas></canvas></div>
+      <div id="mapInk">
         <div id="landmarks">
           <button class="landmark" id="redSea" type="button" aria-label="Explore the Red Sea" aria-controls="redScene"><span>Red Sea</span></button>
           <button class="landmark" id="worldNeedle" type="button" aria-label="Explore the World Needle" aria-controls="needleScene"><span>The World Needle</span></button>
