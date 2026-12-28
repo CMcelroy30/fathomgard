@@ -15,14 +15,12 @@ function createMaelstromScene(canvas) {
   let rim, view, last=0,time=0;
   function layout(camera) {
     rim=portalRim(canvas,camera);
-    const [x,y,k]=rim.rimPoint(0,0);
-    const limit=(n,a,b)=>Math.max(a,Math.min(b,n));
-    // Dragging down takes the viewer over the mouth. Shift the line
-    // of sight sideways too, rather than rotating the whole painting.
-    const angle=limit(.70-1.10*camera.y/camera.r,.055,.97);
-    const side=limit(-.39*camera.x/camera.r,-.62,.62);
-    view={x,y,r:rim.iris*k,ca:Math.cos(angle),sa:Math.sin(angle),
-      cb:Math.cos(side),sb:Math.sin(side)};
+    // Keep the whole vortex at a fixed inclination. Projecting an
+    // off-center drag through the chart would otherwise turn it slightly
+    // even during a perfectly vertical pan.
+    const angle=.62;
+    view={x:rim.W/2,y:rim.H/2,r:rim.rad,ca:Math.cos(angle),sa:Math.sin(angle)};
+    return rim.labelAt(view.x,view.y+.13*view.r);
   }
   function draw(now) {
     if(last)time+=Math.min((now-last)*.001,.08);
@@ -45,13 +43,13 @@ function createMaelstromScene(canvas) {
 // Non-WebGL browsers get the same projected funnel and flow, rendered as
 // strips from the bottom up. Nearer strips cover the far side of the drop.
 function paintStormFallback(g,view,t) {
-  const {x,y,r,ca,sa,cb,sb}=view;
+  const {x,y,r,ca,sa}=view;
   const {sin,cos,log,exp}=Math;
   const tau=2*Math.PI, count=112;
   function point(radius,a,z) {
     const dx=radius*cos(a),dy=radius*sin(a);
-    const h=dy*sa+z*ca,k=r/(1-(dx*sb+h*cb)/3.8);
-    return [x+(dx*cb-h*sb)*k,y+(dy*ca-z*sa-.12)*k];
+    const h=dy*sa+z*ca,k=r/(1-h/3.8);
+    return [x+dx*k,y+(dy*ca-z*sa-.12)*k];
   }
   function band(radius) {
     const q=radius*radius;
@@ -116,7 +114,7 @@ function stormWater(surface){
     precision highp float;
     precision highp sampler2D;
     uniform float t;
-    uniform vec4 pose;
+    uniform vec2 pose;
     uniform sampler2D grain;
     const float tau=6.283185307;
     float noise(vec2 p){
@@ -159,7 +157,7 @@ function stormWater(surface){
     }
     vec3 incline(vec3 p) {
       float v=pose.x*p.y-pose.y*p.z, depth=pose.y*p.y+pose.x*p.z;
-      return vec3(pose.z*p.x-pose.w*depth,v,pose.w*p.x+pose.z*depth);
+      return vec3(p.x,v,depth);
     }
   `;
   const vertex=common+`
@@ -305,7 +303,7 @@ function stormWater(surface){
     if(surface.width!==size)surface.width=surface.height=size;
     gl.viewport(0,0,size,size);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.uniform4f(pose,view.ca,view.sa,view.cb,view.sb);
+    gl.uniform2f(pose,view.ca,view.sa);
     gl.uniform4f(frame,view.x*2/rim.W-1,1-view.y*2/rim.H,view.r*2/rim.W,0);
     gl.uniform1f(clock,t);
     gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);

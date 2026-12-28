@@ -319,11 +319,12 @@ function createNeedleScene(canvas, ready) {
     ca=camera.cos; sa=camera.sin;
     cs=cos(.18+camera.pitch); ss=sin(.18+camera.pitch);
     ox=camera.x; oy=camera.y;
-    rad=iris;
+    rad=rim.rad;
     depth=2.46; horizon=.506;
     paintSea(prepare(layers[0]));
     rocks(prepare(layers[1]),true);
     rocks(prepare(layers[2]),false);
+    return rim.labelAt(...project(.02,0,.6));
   }
   function draw(now) {
     if(lastFrame)time+=min((now-lastFrame)/1000,.06);

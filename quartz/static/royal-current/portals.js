@@ -3,7 +3,7 @@
 function portalRim(canvas,camera,layers=[]) {
   const {cos,sin,round,min,PI:pi}=Math,tau=pi*2;
   const {r:R,f:chartF,cos:ca,sin:sa,x:ox,y:oy}=camera;
-  const iris=R*1.04;
+  const {iris,rad,open}=camera;
   let W,H,DPR,cx,cy,mask;
   function path(g,points,paint,stroke=0,close=false){
     g.beginPath();
@@ -38,7 +38,7 @@ function portalRim(canvas,camera,layers=[]) {
     const gold=stops(g.createLinearGradient(x-r,y-r*.86,x+r,y+r*.86),
       ["#643921","#ce8b41","#fff1ac","#c08335","#875128","#ffe9a0","#bc783a","#ffedb5","#7f4018"]);
     const stroke=(path,color,w)=>{g.strokeStyle=color;g.lineWidth=w;g.stroke(path)};
-    const width=3.05;
+    const width=1+2.05*open;
     g.save();
     g.clip(mouth);
     stroke(mouth,"#031d3340",r*.20);
@@ -53,6 +53,8 @@ function portalRim(canvas,camera,layers=[]) {
     stroke(lip,"#402711",width*1.83);
     stroke(lip,"#11323a",width*1.33);
     stroke(contour(r+.46*width),"#fff0bfa8",.78);
+    if(open<.36)return;
+    g.globalAlpha=min(1,(open-.36)/.39);
     const along=(a,l)=>rimPoint(cos(a)*l,sin(a)*l);
     for(let i=0;i<120;i++) {
       const a=i*tau/120;
@@ -93,7 +95,9 @@ function portalRim(canvas,camera,layers=[]) {
     g.restore();
     metal(g,iris,mask);
   }
-  return {W,H,DPR,cx,cy,iris,begin,end,rimPoint};
+  // Scenes report a feature in canvas pixels, including its own parallax.
+  const labelAt=(x,y)=>({x:left+x,y:top+y});
+  return {W,H,DPR,cx,cy,iris,rad,begin,end,rimPoint,labelAt};
 }
 
 // The chart uses CSS perspective. Project the floating city pieces with
@@ -105,19 +109,17 @@ const MapPortals=(()=>{
   const camera={pitch:0};
   const places=[
     {id:"needle",slug:"world-needle",landmark:"worldNeedle",x:.836,y:.345,create:createNeedleScene},
-    {id:"maelstrom",slug:"maelstrom",landmark:"maelstrom",x:.532,y:.515,create:createMaelstromScene}
+    {id:"maelstrom",slug:"maelstrom",landmark:"maelstrom",x:.532,y:.515,create:createMaelstromScene},
+    {id:"coral",slug:"orbiting-coral",landmark:"orbitingCoral",x:.145,y:.68,create:createCoralScene}
   ];
   for(const p of places){
     const suffix=p.id[0].toUpperCase()+p.id.slice(1);
-    p.link=document.getElementById(p.landmark);
-    p.button=document.getElementById("open"+suffix);
+    p.button=document.getElementById(p.landmark);
     p.close=document.getElementById("close"+suffix);
     p.bar=document.getElementById(p.id+"Bar");
     p.canvas=document.getElementById(p.id+"Scene");
-    for(const el of [p.link,p.button]){
-      el.style.left=p.x*100+"%";
-      el.style.top=p.y*100+"%";
-    }
+    p.button.style.left=p.x*100+"%";
+    p.button.style.top=p.y*100+"%";
     p.warm=()=>{if(!p.scene)p.scene=p.create(p.canvas,schedule)};
     p.button.addEventListener("pointerenter",p.warm);
     p.button.addEventListener("focus",p.warm);
@@ -142,18 +144,43 @@ const MapPortals=(()=>{
     return {zoom:w/baseWidth,x:(.5-x)*w+(keepOffset?camera.x*scale:0),
       y:(.5-y)*w*WorldChart.height/WorldChart.width+frame.cy-frame.H/2+(keepOffset?camera.y*scale:0)};
   }
+  function aim(upper,lower,w,{place,x,y,start=.22,finish=.82}){
+    const {W,H,cy,span}=framing(upper,lower);
+    const blend=smooth(start,finish,w/span);
+    return {
+      x:(.5-place.x)*w+(x-W/2)*(1-blend),
+      y:(.5-place.y)*w*WorldChart.height/WorldChart.width+(y-H/2)*(1-blend)+(cy-H/2)*blend
+    };
+  }
   function schedule() {
     if(!raf && !document.hidden && current?.scene?.ready)raf=requestAnimationFrame(frame);
+  }
+  function caption(bar,label){
+    const {cx,cy,x,y,iris,open}=camera;
+    // Let the name follow the subject, while the close control rides
+    // the upper right edge of the brass ring.
+    bar.hidden=open<=.4 || iris<47;
+    if(bar.hidden)return;
+    const exit=project(cx+x+iris*.73,cy+y-iris*.72);
+    bar.classList.toggle("compact",iris<91);
+    bar.style.setProperty("--label-size",Math.max(11,iris*.133)+"px");
+    bar.style.opacity=smooth(.4,.7,open)*smooth(47,60,iris);
+    bar.style.left=label.x+"px";
+    bar.style.top=label.y+"px";
+    bar.style.setProperty("--exit-x","calc(50% + "+(exit.x-label.x)+"px)");
+    bar.style.setProperty("--exit-y","calc(50% + "+(exit.y-label.y)+"px)");
   }
   function frame(now) {
     raf=0;
     if(!current?.scene?.ready || document.hidden)return;
     const {scene,canvas,bar}=current;
     if(dirty || now-last>=31) {
-      if(dirty)scene.layout(camera);
-      scene.draw(now);
+      if(dirty)caption(bar,scene.layout(camera));
+      // A pan can request a fresh projection even with motion disabled.
+      if(!reduced.matches)current.animTime=now;
+      scene.draw(current.animTime || 0);
       if(canvas.hidden) {
-        canvas.hidden=bar.hidden=false;
+        canvas.hidden=false;
         sea.dataset.portal=current.id;
       }
       dirty=false;
@@ -164,30 +191,31 @@ const MapPortals=(()=>{
   document.addEventListener("visibilitychange",schedule);
   reduced.addEventListener("change",schedule);
 
-  // Opening and closing are separate thresholds so a gentle wheel or a
-  // two-finger pinch can't leave a coin-sized scene or chatter at the cutoff.
-  const OPEN=.65,CLOSE=.57;
-  function update(left,top,w,h,upper,lower,enabled,leaving) {
+  function update(left,top,w,h,upper,lower,enabled) {
     const {W,H,r,cy,span}=framing(upper,lower);
     const zoom=w/span;
-    if(!camera.pitch && !current && (!enabled || zoom<.46))return;
+    if(!camera.pitch && !current && (!enabled || zoom<.31))return;
     const cx=W/2;
     let near=0,px=0,py=0,closest=null;
-    if(enabled && zoom>.46)for(const p of places) {
+    if(enabled && zoom>.31)for(const p of places) {
       const dx=left+w*p.x-cx,dy=top+h*p.y-cy;
       const weight=(1-smooth(Math.max(.96*r,W*.255),W*.5+.2*r,Math.abs(dx)))*
         (1-smooth(.60*r,H*.48,Math.abs(dy)));
       if(weight>near){near=weight;closest=p;px=dx;py=dy}
     }
-    const pitch=.636*smooth(.46,.95,zoom)*near;
-    // Closing must also work when returning to a view between the cutoffs.
-    const hold=closest===current && current && !leaving;
-    const next=(zoom>=(hold?CLOSE:OPEN) && near>=(hold ? .16 : .40))?closest:null;
-    if(closest && zoom>.49)closest.warm();
+    const pitch=.51*smooth(.33,.95,zoom)*near;
+    // The view inside grows a little with zoom, while the opening in
+    // the chart expands over it. Rolling the wheel back retraces the reveal.
+    const open=smooth(.435,.822,zoom)*near;
+    const rad=r*(.65+.39*smooth(.38,1.02,zoom));
+    const iris=8+(rad-8)*open;
+    const next=open>0?closest:null;
+    if(closest)closest.warm();
     if(current!==next) {
       if(current) {
         const old=current;
         old.canvas.hidden=old.bar.hidden=true;
+        old.button.classList.remove("exploring");
         delete sea.dataset.portal;
         old.releaseTimer=setTimeout(()=>old.scene.release(),2400);
       }
@@ -195,16 +223,15 @@ const MapPortals=(()=>{
       if(current)clearTimeout(current.releaseTimer);
     }
     const f=Math.max(3.34*r,H*1.25,.6*W);
-    Object.assign(camera,{cx,cy,r,f,x:px,y:py,zoom,pitch,sin:Math.sin(pitch),cos:Math.cos(pitch)});
+    Object.assign(camera,{cx,cy,r,f,x:px,y:py,zoom,open,rad,iris,pitch,sin:Math.sin(pitch),cos:Math.cos(pitch)});
+    sea.style.setProperty("--portal-open",open);
     if(!current)return;
-    const anchor=project(cx+px,cy+py),bar=current.bar;
-    sea.style.setProperty("--needle-light",1);
-    sea.style.setProperty("--portal-size",r+"px");
+    const anchor=project(cx+px,cy+py);
+    current.button.classList.toggle("exploring",open>.12);
+    sea.style.setProperty("--portal-ink",smooth(0,.14,open));
+    sea.style.setProperty("--portal-size",iris+"px");
     sea.style.setProperty("--portal-left",anchor.x+"px");
     sea.style.setProperty("--portal-top",anchor.y+"px");
-    const margin=Math.min(W/2,184);
-    bar.style.left=Math.min(W-margin,Math.max(margin,anchor.x))+"px";
-    bar.style.top=Math.min(lower-44,Math.max(upper,anchor.y+r*1.03+9))+"px";
     dirty=true;
     schedule();
   }
@@ -234,7 +261,10 @@ const MapPortals=(()=>{
   function covers(px,py) {
     if(!current || current.canvas.hidden)return false;
     const p=unproject(px,py),c=camera;
-    return Math.hypot(p.x-c.cx-c.x,p.y-c.cy-c.y)<c.r*1.04+17;
+    return c.open>.08 && Math.hypot(p.x-c.cx-c.x,p.y-c.cy-c.y)<c.iris+17*c.open;
   }
-  return {places,focus,update,project,unproject,chart,covers,get active(){return current}};
+  function center(){
+    return current && project(camera.cx+camera.x,camera.cy+camera.y);
+  }
+  return {places,focus,aim,update,project,unproject,chart,covers,center,get active(){return current}};
 })();

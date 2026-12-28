@@ -126,7 +126,7 @@
     landmarkInfo.hidden=true;
     landmarkInfo.removeAttribute("href");
   }
-  for (const link of document.querySelectorAll(".landmark")) {
+  for (const link of document.querySelectorAll("a.landmark")) {
     link.href=wikiBase+"geography/"+link.getAttribute("href").split("/").pop();
     link.setAttribute("aria-label",link.textContent.trim()+" · Open wiki page in a new tab");
     link.addEventListener("click",event=>{
@@ -143,7 +143,12 @@
     });
   }
   for(const place of portals.places) {
-    place.bar.querySelector("a").href=place.link.href;
+    const wiki=place.bar.querySelector("a");
+    wiki.href=wikiBase+"geography/"+place.slug+".html";
+    wiki.addEventListener("click",event=>{
+      if(event.detail && landmarkPress?.moved)event.preventDefault();
+      landmarkPress=null;
+    });
     place.button.onclick=event=>{
       const moved=landmarkPress?.moved;
       landmarkPress=null;
@@ -609,8 +614,20 @@
     world.style.width = w+"px";
     world.style.height = h+"px";
     const wasOpen=portals.active;
-    portals.update(view.left,view.top,w,h,upper,lower,!pinned && byId("showPlaces").checked,
-      zoomMotion?.flight?.enter===false);
+    const viewPortals=!pinned && byId("showPlaces").checked;
+    portals.update(view.left,view.top,w,h,upper,lower,viewPortals);
+    // A tilted chart needs a little more ocean beyond its top corners.
+    // Keep the edge in view when approaching the western and eastern reefs.
+    const far=portals.unproject(0,0);
+    if(far.x<0 && w>=sea.clientWidth-2*far.x) {
+      const x=clamp(view.x,-edgeX-far.x,edgeX+far.x);
+      const y=h>=sea.clientHeight-far.y?Math.min(view.y,edgeY+far.y):view.y;
+      if(x!==view.x || y!==view.y) {
+        view.left+=x-view.x;view.top+=y-view.y;
+        view.x=x;view.y=y;
+        portals.update(view.left,view.top,w,h,upper,lower,viewPortals);
+      }
+    }
     if(!portals.active && wasOpen && !pinned && !zoomMotion?.flight)portalReturn=null;
     if(portals.active && !wasOpen)hideLandmark();
     world.style.transform=portals.chart(view.left,view.top,w,h,sea.clientWidth,sea.clientHeight);
@@ -636,10 +653,7 @@
       // Below the fitted size, the chart is clamped to the middle of the
       // window. Keep the initial target through that stop and ease it in.
       if(portalAim && ratio>1) {
-        const center=portals.focus(upper,lower,fittedWidth(),portalAim.place);
-        const blend=ease(clamp((zoom/center.zoom-.22)/.6,0,1));
-        view.x=center.x*zoom/center.zoom+(portalAim.x-sea.clientWidth/2)*(1-blend);
-        view.y=center.y*zoom/center.zoom+(portalAim.y-sea.clientHeight/2)*(1-blend);
+        Object.assign(view,portals.aim(upper,lower,zoom*fittedWidth(),portalAim));
       }
     }
     view.autoZoom=false;
@@ -662,7 +676,7 @@
     let dest;
     if(enter) {
       place.warm();
-      portalReturn=from;
+      portalReturn=portals.active?null:from;
       dest=portals.focus(upper,lower,fittedWidth(),place);
     } else {
       dest=portalReturn||{zoom:minZoom,x:0,y:0};
@@ -730,7 +744,8 @@
     if(pinned || !byId("showPlaces").checked)return;
     if(!portals.active)for(const place of portals.places) {
       const box=place.button.getBoundingClientRect();
-      if(Math.hypot(box.x+box.width/2-x,box.y+box.height/2-y)<42) {
+      if(Math.hypot((box.x+box.width/2-x)/Math.max(42,box.width/2),
+                    (box.y+box.height/2-y)/Math.max(42,box.height/2))<1) {
         portalAim={x,y,place};
         return;
       }
@@ -738,8 +753,21 @@
     if(portalAim && Math.hypot(x-portalAim.x,y-portalAim.y)>80)portalAim=null;
   }
   // Keep the exact fitted view as a stop between the buffer and close-ups.
-  byId("zoomIn").onclick = () => zoomTo(intendedZoom()<1 ? 1 : intendedZoom()*1.5);
-  byId("zoomOut").onclick = () => zoomTo(intendedZoom()>1 ? Math.max(1,intendedZoom()/1.5) : minZoom);
+  function zoomStep(zoom){
+    const center=portals.center();
+    // On a tall screen the edge of the chart can push a shrinking
+    // portal off center. Guide it back as space becomes available.
+    if(center && zoom>view.zoom && compactScreen.matches){
+      const target=portals.focus(upper,lower,fittedWidth());
+      if(view.zoom<target.zoom*.8) {
+        const point=portals.unproject(center.x,center.y);
+        portalAim={...point,place:portals.active,start:view.zoom/target.zoom,finish:zoom/target.zoom};
+      }
+    }
+    zoomTo(zoom,center?.x,center?.y);
+  }
+  byId("zoomIn").onclick = () => zoomStep(intendedZoom()<1 ? 1 : intendedZoom()*1.5);
+  byId("zoomOut").onclick = () => zoomStep(intendedZoom()>1 ? Math.max(1,intendedZoom()/1.5) : minZoom);
   byId("reset").onclick=()=>zoomTo(minZoom);
   sea.addEventListener("wheel", event => {
     if (event.target.closest(".panel")) return;
@@ -758,7 +786,7 @@
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)};
   }
   sea.onpointerdown = event => {
-    const landmark=event.target.closest(".landmark,.portal-button");
+    const landmark=event.target.closest(".landmark,.portal-bar a");
     if (event.button!==0 || (!landmark && event.target.closest("a,button,.panel,#signs"))) return;
     stopZoom();
     if (pointers.size) {
