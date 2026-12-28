@@ -30,7 +30,7 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const ease = t => t*t*(3-2*t);
   const mod = (value, divisor) => (value % divisor + divisor) % divisor;
-  const view = { zoom: minZoom, x: 0, y: 0, scale: 1, scaleY: 1, left: 0, top: 0 };
+  const view = { zoom: minZoom, autoZoom: true, x: 0, y: 0, scale: 1, scaleY: 1, left: 0, top: 0 };
   let selected = null;
   let pinned = false;
   let previousView = null;
@@ -66,23 +66,6 @@
   }
   Voyages.prepare(window.ROYAL_ROUTES);
   for (const ship of ships) Object.assign(ship, profiles[ship.id]);
-  // A pinned card, saved date or event search never turns on all the rings.
-  // This single overlay tracks the true chart position, not the offset icon.
-  const influence=byId("influence");
-  let ringShip=null;
-  function moveRing() {
-    const p=ringShip.pos;
-    influence.setAttribute("transform","translate("+p.x+" "+p.y+")");
-    byId("innerRing").classList.toggle("giveWay",p.leader!=null);
-  }
-  function showRing(ship) {
-    ringShip=ship;
-    influence.classList.toggle("visible",!!ship);
-    if (!ship) return;
-    byId("innerRing").setAttribute("r",ship.radius);
-    byId("bufferRing").setAttribute("r",ship.radius*Voyages.settings.traffic.outerScale);
-    moveRing();
-  }
   const environment=SeaConditions.create(clock,window.PACIFIC,window.CYCLONES);
   const simulation=Voyages.fleet(ships,environment);
   // The chart, bookmarks and event finder share one voyage history. Only
@@ -291,7 +274,6 @@
   }
   function dismiss({switching=false}={}) {
     if (layers.active) layers.choose(null);
-    showRing(null);
     selected?.node.classList.remove("active");
     selected?.node.setAttribute("aria-pressed","false");
     selected = null;
@@ -378,7 +360,7 @@
     marker.setAttribute("aria-label","Select "+ship.name+" and show route");
     marker.setAttribute("aria-controls","details");
     marker.setAttribute("aria-pressed","false");
-    marker.innerHTML = '<span class="coin"><span class="sigil"></span></span><span class="tag"></span>';
+    marker.innerHTML = '<span class="hull" aria-hidden="true"></span><span class="coin"><span class="sigil"></span></span><span class="tag"></span>';
     ship.node = marker;
     ship.tag = marker.querySelector(".tag");
     ship.tag.textContent = ship.name;
@@ -386,25 +368,16 @@
     marker.onpointerenter = event => {
       if (event.pointerType === "mouse" && !zoomMotion && !pointers.size && !menus.some(([,panel])=>!byId(panel).hidden)) {
         if (!pinned && !layers.active) inspect(ship, false, {x:event.clientX,y:event.clientY});
-        showRing(ship);
       }
-    };
-    marker.onpointerleave = event => {
-      if (event.pointerType === "mouse" && ringShip===ship) showRing(null);
     };
     marker.onfocus = () => {
-      if (marker.matches(":focus-visible")) {
-        if (!pinned && !layers.active) inspect(ship, false);
-        showRing(ship);
-      }
+      if (marker.matches(":focus-visible") && !pinned && !layers.active) inspect(ship, false);
     };
     marker.onblur = event => {
-      if (ringShip===ship) showRing(null);
       if (selected===ship && !pinned && !card.contains(event.relatedTarget) && !marker.matches(":hover")) dismiss();
     };
     marker.onclick = event => {
       inspect(ship, true);
-      showRing(ship);
       if (event.detail===0) byId("closeCard").focus({preventScroll:true});
     };
     byId("markers").append(marker);
@@ -426,7 +399,7 @@
     stopZoom();
     // Switching directly between ships keeps the original free camera.
     if (!previousView) {
-      previousView={x:view.x,y:view.y,zoom:view.zoom};
+      previousView={x:view.x,y:view.y,zoom:view.zoom,autoZoom:view.autoZoom};
     }
     sea.classList.add("following");
     if (view.zoom>1 && !reduceMotion.matches) {
@@ -473,6 +446,11 @@
       ship.node.classList.toggle("edge",ship.offscreen);
       if (ship.offscreen) {
         ship.node.style.setProperty("--bearing",Math.atan2(sy-ship.sy,sx-ship.sx)+"rad");
+      } else {
+        // The bow points up in the artwork. Use the forward tangent even
+        // when time is running backwards or a storm holds the ship still.
+        const heading=Math.atan2(ship.pos.dy*view.scaleY,ship.pos.dx*view.scale)+Math.PI/2;
+        ship.node.style.setProperty("--heading",heading+"rad");
       }
     }
     for (let pass=0; pass<8; pass++) {
@@ -501,17 +479,22 @@
       // At close passes, put one name above and one below the two emblems.
       // Try the other side if a nearby ship or an existing name is in the way.
       const half = 5 + ship.name.length * 4;
+      // Portrait opens closer, so some pins sit against the window edge.
+      // Nudge their names inwards if there is room above or below the pin.
+      const labelX=compactScreen.matches ? clamp(x,half+5,widthPx-half-5) : x;
+      ship.tag.style.marginLeft=labelX===x ? "" : (labelX-x)+"px";
       const fits = center => center > upper-6 && center < lower &&
-        x >= half && x <= sea.clientWidth-half &&
-        !ships.some(other => other !== ship && Math.abs(other.sx-x) < half+margin &&
+        labelX >= half && labelX <= widthPx-half &&
+        !(labelX+half>zoom.left && center>zoom.top-12 && center<zoom.bottom+12) &&
+        !ships.some(other => other !== ship && Math.abs(other.sx-labelX) < half+margin &&
           Math.abs(other.sy-center) < margin+10) &&
-        !labels.some(label => Math.abs(label.x-x) < half+label.half && Math.abs(label.y-center) < 20);
-      const gap = margin + 10;
+        !labels.some(label => Math.abs(label.x-labelX) < half+label.half && Math.abs(label.y-center) < 20);
+      const gap = margin + 10 + (ship.offscreen ? 0 : pinSize*.24);
       const above = !fits(y+gap);
       const center = above ? y-gap : y+gap;
-      ship.tag.hidden = ship.offscreen || (above && !fits(center));
+      ship.tag.hidden = (ship.offscreen && !compactScreen.matches) || (above && !fits(center));
       ship.tag.classList.toggle("above", above);
-      if (!ship.tag.hidden) labels.push({x, y:center, half});
+      if (!ship.tag.hidden) labels.push({x:labelX, y:center, half});
     }
     // At phone scale a 34px shift can put a name over a different region.
     const shifts=view.scale<.5 ? [0] : [0,-34,34];
@@ -522,6 +505,7 @@
       const right=left+box.width*view.scale, height=box.height*view.scaleY;
       const shift=shifts.find(dy=>{
         const y=top+dy;
+        if (left<4 || right>widthPx-4) return false;
         if (y+height>lower || (y<upper && (left<logo.right || right>nav.left))) return false;
         if (right>zoom.left && y<zoom.bottom && y+height>zoom.top) return false;
         return !ships.some(({sx,sy}) => sx>=left-40 && sx<=right+40 &&
@@ -568,8 +552,14 @@
     // changes and as the timeline folds away.
     const baseHeight=baseWidth*WorldChart.height/WorldChart.width;
     const overviewZoom=clamp((lower-upper)/baseHeight,.4,.82);
-    if (view.zoom===minZoom) view.zoom=overviewZoom;
-    if (previousView?.zoom===minZoom) previousView.zoom=overviewZoom;
+    // Only the opening view follows device orientation. A manual zoom or
+    // reset survives rotation, including the free camera saved during follow.
+    const portrait=compactScreen.matches;
+    const openingZoom=portrait ? 1.3 : overviewZoom;
+    if (view.autoZoom) view.zoom=openingZoom;
+    else if (view.zoom===minZoom) view.zoom=overviewZoom;
+    if (previousView?.autoZoom) previousView.zoom=openingZoom;
+    else if (previousView?.zoom===minZoom) previousView.zoom=overviewZoom;
     minZoom=overviewZoom;
     const limit=maxZoom();
     view.zoom=clamp(view.zoom,minZoom,limit);
@@ -583,11 +573,12 @@
     view.y=clamp(view.y,-edgeY,edgeY);
     view.left=(sea.clientWidth-w)/2+view.x;
     view.top=(sea.clientHeight-h)/2+view.y;
-    if (view.zoom<1) {
-      // Ease back to the window centre as zoom reaches the full-size view.
-      const weight=ease((1-view.zoom)/(1-minZoom));
-      view.top+=weight*(upper+lower-sea.clientHeight)/2;
-    }
+    // Center the opening chart between the controls. Portrait exposes the
+    // northern and southern edges for longer, so retain their starlight.
+    const rimEnd=portrait ? Math.max(2,sea.clientHeight/baseHeight) : 1.5;
+    const rim=ease(clamp((rimEnd-view.zoom)/(rimEnd-openingZoom),0,1));
+    const weight=portrait ? rim : ease(clamp((1-view.zoom)/(1-minZoom),0,1));
+    view.top+=weight*(upper+lower-sea.clientHeight)/2;
     world.style.width = w+"px";
     world.style.height = h+"px";
     world.style.transform = "translate("+view.left+"px,"+view.top+"px)";
@@ -595,9 +586,8 @@
     byId("zoomOut").disabled = view.zoom<=minZoom;
     // The border stays registered to the painting. Fade the stars, mask and
     // reflected colour together, using the camera's actual intermediate zoom.
-    const rim=ease(clamp((1.5-view.zoom)/(1.5-minZoom),0,1));
     world.style.setProperty("--rim",rim);
-    world.classList.toggle("close-up",view.zoom>=1.5);
+    world.classList.toggle("close-up",view.zoom>=rimEnd);
     sea.classList.toggle("zoomed",view.zoom>1);
     world.style.setProperty("--place-size",clamp(15*view.scale,10,22)/view.scale+"px");
     WorldChart.draw(view.left,view.top,w,h,sea.clientWidth,sea.clientHeight);
@@ -612,6 +602,7 @@
       view.x = view.x*ratio+(x-sea.clientWidth/2)*(1-ratio);
       view.y = view.y*ratio+(y-sea.clientHeight/2)*(1-ratio);
     }
+    view.autoZoom=false;
     view.zoom = zoom;
     fit();
   }
@@ -749,7 +740,6 @@
     for (const [i,ship] of ships.entries()) {
       const prior = ship.pos;
       ship.pos = frame.positions[i];
-      if (ringShip===ship) moveRing();
       const pace=percentage(ship.pos.rate);
       if (ship.pace.textContent!==pace) {
         ship.pace.textContent=pace;
@@ -816,7 +806,6 @@
   showWeather.checked=params.get("weather")==="1";
   const school=Migration.schools.find(s=>s.id===params.get("school"));
   showFish.checked=params.get("fish")==="1" || !!school;
-  influence.classList.toggle("debug",params.get("debug")==="1");
   updateLayers();
   if (bookmarked) preview(yearOffset*clock.yearLength+startDay-1);
   else timeline.live();

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=ship3">
+  <link rel="stylesheet" href="atlas.css?v=brass1">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -15,10 +15,10 @@
   <script defer src="migration.js?v=365"></script>
   <script defer src="conditions.js"></script>
   <script defer src="sea-view.js"></script>
-  <script defer src="timeline.js?v=astral1"></script>
+  <script defer src="timeline.js?v=brass1"></script>
   <script defer src="chart.js?v=16k"></script>
   <script defer src="astral.js?v=astral1"></script>
-  <script defer src="atlas.js?v=ship3"></script>
+  <script defer src="atlas.js?v=brass1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -50,7 +50,10 @@
       <symbol id="fit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
       <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
       <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M7 3v4m10-4v4"/></symbol>
-      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2.5"/></symbol>
+      <symbol id="rate2" viewBox="0 0 32 24"><path d="m12 5 7 7-7 7"/></symbol>
+      <symbol id="rate5" viewBox="0 0 32 24"><path d="m8 5 7 7-7 7m9-14 7 7-7 7"/></symbol>
+      <symbol id="rate10" viewBox="0 0 32 24"><path d="m3 5 7 7-7 7m9-14 7 7-7 7m9-14 7 7-7 7"/></symbol>
+      <symbol id="returnNow" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7"/></symbol>
       <symbol id="exit" viewBox="0 0 24 24"><path d="M5 5 19 19M5 19 19 5"/></symbol>
       <symbol id="link" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     </defs>
@@ -111,10 +114,6 @@
           <g id="highlight"></g>
           <g id="migrationTrack">
             <path id="swum"/><path id="swimming"/>
-          </g>
-          <g id="influence" aria-hidden="true">
-            <circle id="bufferRing"/>
-            <circle id="innerRing"/>
           </g>
           <g id="signs"></g>
         </svg>
@@ -195,6 +194,7 @@
     </section>
   </main>
   <footer aria-label="Year timeline" data-mode="live">
+    <div id="timeHint" role="status" aria-live="polite" aria-atomic="true"></div>
     <button id="timelineToggle" aria-controls="dateRow rewind yearRail forward" aria-label="Hide timeline" aria-expanded="true">
       <svg aria-hidden="true"><use href="#calendar"/></svg><span id="foldDay"></span>
       <svg class="chevron" aria-hidden="true"><use href="#arrow"/></svg>
@@ -210,22 +210,24 @@
       <button data-step="1" aria-label="Next day" title="Next day">+1d</button>
     </div>
     <div class="steps reverse" id="rewind" role="group" aria-label="Rewind">
-      <button data-rate="-10" title="Rewind 10×" aria-label="Rewind 10×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <button data-rate="-5" title="Rewind 5×" aria-label="Rewind 5×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <button data-rate="-2" title="Rewind 2×" aria-label="Rewind 2×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <button data-rate="-10" title="Rewind 10 days per second" aria-label="Rewind 10 days per second"><svg aria-hidden="true"><use href="#rate10"/></svg></button>
+      <button data-rate="-5" title="Rewind 5 days per second" aria-label="Rewind 5 days per second"><svg aria-hidden="true"><use href="#rate5"/></svg></button>
+      <button data-rate="-2" title="Rewind 2 days per second" aria-label="Rewind 2 days per second"><svg aria-hidden="true"><use href="#rate2"/></svg></button>
     </div>
     <div class="timeline" id="yearRail">
       <div class="ruler" aria-hidden="true"></div>
       <div class="rail" aria-hidden="true"></div>
       <div class="ticks" aria-hidden="true"></div>
       <input id="scrub" type="range" min="1" max="365" step="1" value="1" aria-label="Day of the year">
-      <button id="playback" aria-label="Continue from here at real-world speed"><svg aria-hidden="true"><use href="#clock"/></svg></button>
-      <button id="today" aria-label="Return to today"><span>Today</span></button>
+      <button id="playback" aria-label="Drag to change day"><span aria-hidden="true"></span></button>
+      <button id="today" aria-label="Jump to now">
+        <svg aria-hidden="true"><use href="#returnNow"/></svg><span>Live now</span>
+      </button>
     </div>
     <div class="steps ahead" id="forward" role="group" aria-label="Fast-forward">
-      <button data-rate="2" title="Fast-forward 2×" aria-label="Fast-forward 2×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <button data-rate="5" title="Fast-forward 5×" aria-label="Fast-forward 5×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <button data-rate="10" title="Fast-forward 10×" aria-label="Fast-forward 10×"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <button data-rate="2" title="Fast-forward 2 days per second" aria-label="Fast-forward 2 days per second"><svg aria-hidden="true"><use href="#rate2"/></svg></button>
+      <button data-rate="5" title="Fast-forward 5 days per second" aria-label="Fast-forward 5 days per second"><svg aria-hidden="true"><use href="#rate5"/></svg></button>
+      <button data-rate="10" title="Fast-forward 10 days per second" aria-label="Fast-forward 10 days per second"><svg aria-hidden="true"><use href="#rate10"/></svg></button>
     </div>
   </footer>
 </body>

@@ -32,7 +32,13 @@ const SailingTimeline = (() => {
     const get=id=>document.getElementById(id);
     const footer=document.querySelector("footer"), track=footer.querySelector(".timeline");
     const scrub=get("scrub"), thumb=get("playback"), today=get("today"), date=get("realDate");
-    const toggle=get("timelineToggle");
+    const toggle=get("timelineToggle"), hint=get("timeHint");
+    let hintTimeout;
+    function feedback(message) {
+      clearTimeout(hintTimeout);
+      hint.textContent=message;
+      hintTimeout=setTimeout(()=>{hint.textContent="";},2600);
+    }
     const mobile=matchMedia("(pointer: coarse), (max-width: 760px)");
     function setExpanded(expanded) {
       document.body.classList.toggle("timeline-closed",!expanded);
@@ -58,7 +64,7 @@ const SailingTimeline = (() => {
       if (day===liveDay) return;
       liveDay=day;
       track.style.setProperty("--today",at(day));
-      const text="Return to today · Day "+day+" · "+dateText.format(realTime(now));
+      const text="Jump to current time · Day "+day+" · "+dateText.format(realTime(now));
       today.title=text;
       today.setAttribute("aria-label",text);
       placeTicks();
@@ -66,11 +72,21 @@ const SailingTimeline = (() => {
     function placeTicks() {
       const width=track.clientWidth;
       const interval=width<180 ? 180 : width<305 ? 90 : width<515 ? 60 : 30;
+      // Keep the button on screen near New Year. Its pointer stays on today.
+      const anchor=(liveDay-1)*width/(YEAR-1);
+      const x=Math.max(26,Math.min(width-26,anchor));
+      track.style.setProperty("--shift",x-anchor+"px");
+      const clearance=today.offsetWidth/2+16;
       for (const {label,day} of ticks) {
         const major=day===1 || day===YEAR || (day%interval===0 && day<=YEAR-interval*.7);
-        const nearToday=Math.abs(day-liveDay)*width/(YEAR-1)<40;
-        label.hidden=!major || (nearToday && day!==1 && day!==YEAR);
-        label.classList.toggle("outside",nearToday);
+        const nearToday=Math.abs((day-1)*width/(YEAR-1)-x)<clearance;
+        const end=day===1 || day===YEAR;
+        label.hidden=!major || (nearToday && !end);
+        if (end) {
+          // Always show the limits of the scale, even on New Year's Day.
+          label.style.left=nearToday ? x+(day===1 ? -clearance : clearance)+"px" : at(day);
+          label.classList.toggle("outside",nearToday);
+        }
       }
     }
     new ResizeObserver(placeTicks).observe(track);
@@ -102,9 +118,13 @@ const SailingTimeline = (() => {
       rate=speed;
       mode=footer.dataset.mode=next;
       const playing=mode==="playing";
-      const label="Continue from here at real-world speed";
+      const label=playing ? "Return to normal speed here" : "Drag to change day";
       thumb.setAttribute("aria-label",label);
-      thumb.title=label+" (Space) · Drag or use ← and → to change day";
+      thumb.title=label+(playing ? " (Space)" : "")+" · ← and → move one day";
+      today.querySelector("span").textContent=mode==="live" ? "Live now" : "Jump to now";
+      placeTicks();
+      if (playing) feedback((rate>0 ? "Forward" : "Rewind")+" · "+Math.abs(rate)+" days per second");
+      else if (hint.textContent) feedback("");
       for (const arrow of arrows) {
         const r=Number(arrow.dataset.rate);
         const active=playing && r*rate>0 && Math.abs(r)<=Math.abs(rate);
@@ -132,7 +152,10 @@ const SailingTimeline = (() => {
       show(days);
     }
     function realTimeHere() {
-      if (mode==="playing") preview(elapsed);
+      if (mode==="playing") {
+        preview(elapsed);
+        feedback("Normal speed from here");
+      }
     }
     function live() {
       offsetMs=0;
@@ -148,7 +171,10 @@ const SailingTimeline = (() => {
         setMode("playing",Number(arrow.dataset.rate));
       };
     }
-    today.onclick=live;
+    today.onclick=()=>{
+      live();
+      feedback("Following the current time");
+    };
     thumb.onclick=realTimeHere;
     thumb.setAttribute("aria-keyshortcuts","Space");
     scrub.oninput=()=>preview(Math.floor(elapsed/YEAR)*YEAR+Number(scrub.value)-1);
