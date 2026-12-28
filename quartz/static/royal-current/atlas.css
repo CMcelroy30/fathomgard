@@ -141,7 +141,7 @@ button.landmark.exploring, .marker.behind-portal { visibility: hidden }
 @media (max-height: 470px), (max-width: 350px) {
   .portal-bar a { font-size: 13px; letter-spacing: .04em }
 }
-#redSea { left: 77%; top: 18.8%; width: 22%; height: 17% }
+#redSea { width: 22%; height: 17% }
 #landmarks #iceGiantTeeth {
   left: 50%; bottom: 0; translate: -50% 0; border-radius: 4% / 38%;
   width: 93%; height: 8%; min-height: 32px; max-width: none; max-height: none;

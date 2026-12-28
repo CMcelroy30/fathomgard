@@ -674,6 +674,10 @@
     zoomMotion=null;
     portalAim=null;
   }
+  function portalTarget(place,keepOffset=false) {
+    const top=header.offsetTop+header.offsetHeight+10,bottom=footer.offsetTop-10;
+    return portals.focus(top,bottom,fittedWidth(),place,keepOffset);
+  }
   // Fly on the same chart as wheel and pinch. Releasing the camera to
   // a gesture partway through the flight leaves it exactly where it is.
   function flyPortal(place,enter,keyboard=false) {
@@ -686,7 +690,7 @@
     if(enter) {
       place.warm();
       portalReturn=portals.active?null:from;
-      dest=portals.focus(upper,lower,fittedWidth(),place);
+      dest=portalTarget(place);
     } else {
       dest=portalReturn||{zoom:minZoom,x:0,y:0};
       portalReturn=null;
@@ -701,6 +705,12 @@
     if (!m) return;
     const t=clamp((now-m.start)/m.duration,0,1);
     if(m.flight) {
+      // A turn of the phone can happen on the last frame, before the
+      // resize observer fires. Keep targeting the original landmark.
+      if(m.flight.enter) {
+        m.flight.dest=portalTarget(m.flight.place);
+        m.to=m.flight.dest.zoom;
+      }
       const {enter,keyboard,from,dest}=m.flight;
       const blend=ease(clamp(enter?t/.63:(t-.37)/.63,0,1));
       view.autoZoom=t===1 && !!dest.autoZoom;
@@ -965,15 +975,8 @@
     if(place)flyPortal(place,true);
   }
   const resize=new ResizeObserver(()=>{
-    const top=header.offsetTop+header.offsetHeight+10,bottom=footer.offsetTop-10;
-    if(zoomMotion?.flight?.enter){
-      // A phone may turn while the ring is still opening. Aim the rest of
-      // the flight at the new viewport, even before the scene is visible.
-      const flight=zoomMotion.flight;
-      flight.dest=portals.focus(top,bottom,fittedWidth(),flight.place);
-      zoomMotion.to=flight.dest.zoom;
-    }else if(portals.active && !pinned && !zoomMotion) {
-      Object.assign(view,portals.focus(top,bottom,fittedWidth(),portals.active,true));
+    if(portals.active && !pinned && !zoomMotion) {
+      Object.assign(view,portalTarget(portals.active,true));
     }
     fit();
   });

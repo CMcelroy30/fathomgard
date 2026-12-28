@@ -143,6 +143,7 @@ const MapPortals=(()=>{
     {id:"needle",slug:"world-needle",landmark:"worldNeedle",x:.836,y:.345,create:createNeedleScene},
     {id:"maelstrom",slug:"maelstrom",landmark:"maelstrom",x:.532,y:.515,create:createMaelstromScene},
     {id:"coral",slug:"orbiting-coral",landmark:"orbitingCoral",x:.145,y:.68,create:createCoralScene},
+    {id:"red",slug:"red-sea",landmark:"redSea",x:.77,y:.188,create:createRedSeaScene},
     {id:"glass",slug:"glasswater-expanse",landmark:"glassNorth",x:.515,y:.14,create:createGlasswaterScene},
     {id:"glass",slug:"glasswater-expanse",landmark:"glassSouth",x:.53,y:.792,create:createGlasswaterScene}
   ];
@@ -174,7 +175,7 @@ const MapPortals=(()=>{
     const cy=(upper+lower-44)/2-r*.075;
     const f=Math.max(3.34*r,H*1.25,.6*W);
     let span=Math.max(W*4.75,H*3.6);
-    if(place?.id==="glass"){
+    if(place){
       // Leave room for the far edge of the tilted chart on tall screens.
       // This only changes the map under the window, never the scene angle.
       const top=cy/(Math.cos(fullPitch)-cy*Math.sin(fullPitch)/f);
@@ -255,7 +256,7 @@ const MapPortals=(()=>{
         (1-smooth(.60*r,H*.48,Math.abs(dy)));
       if(weight>near){near=weight;closest=p;px=dx;py=dy}
     }
-    if(closest?.id==="glass")zoom=w/framing(upper,lower,closest).span;
+    if(closest)zoom=w/framing(upper,lower,closest).span;
     // Only zoom tilts the view inside. The map itself can flatten as
     // the ring closes at the edge of the screen.
     const tilt=fullPitch*smooth(.33,.95,zoom);
