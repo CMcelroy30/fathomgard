@@ -4,9 +4,15 @@
 // the rim at different rates, without steering the camera while dragging.
 function portalView(camera,cx,cy,W,H) {
   const {x:ox,y:oy,cos:ca,sin:sa,rad}=camera;
-  const f=3.34*camera.r,depth=2.46,horizon=.506;
+  const lens=camera.lens,baseF=3.34*camera.r,f=baseF*lens,depth=2.46,horizon=.506;
   const cs=Math.cos(camera.scenePitch),ss=Math.sin(camera.scenePitch);
-  const distance=f-oy*sa+rad*depth,level=oy*ca+rad*horizon;
+  const distance=baseF-oy*sa+rad*depth,level=oy*ca+rad*horizon;
+  // Zoom the scenery about the projected mouth, even when panned off center.
+  // The eye, tilt, depth buffer and brass rim stay in their original positions.
+  const offset=(1-lens)*camera.f/(camera.f-oy*sa);
+  cx+=offset*ox;
+  // A flatter rim on tall screens leaves less room below the subject.
+  cy+=offset*(oy*ca+camera.lensY*rad*Math.sqrt(baseF/camera.f));
   function project(x,y,z=0){
     const k=f/(distance-rad*(y*ss+z*cs));
     return [cx+(ox+rad*x)*k,cy+(level+rad*(y*cs-z*ss))*k,rad*k];
@@ -20,9 +26,9 @@ function portalView(camera,cx,cy,W,H) {
   }
   // The same projection in homogeneous clip coordinates, column major.
   function column(x,y,z,w){
-    const d=(distance*w-rad*(y*ss+z*cs))/f;
-    return [(2*cx/W-1)*d+2*(ox*w+rad*x)/W,
-      (1-2*cy/H)*d-2*(level*w+rad*(y*cs-z*ss))/H,d-.5*w,d];
+    const d=(distance*w-rad*(y*ss+z*cs))/baseF;
+    return [(2*cx/W-1)*d+2*lens*(ox*w+rad*x)/W,
+      (1-2*cy/H)*d-2*lens*(level*w+rad*(y*cs-z*ss))/H,d-.5*w,d];
   }
   const matrix=new Float32Array([
     ...column(1,0,0,0),...column(0,1,0,0),...column(0,0,1,0),...column(0,0,0,1)
@@ -140,7 +146,8 @@ const MapPortals=(()=>{
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   const camera={pitch:0};
   const places=[
-    {id:"needle",slug:"world-needle",landmark:"worldNeedle",x:.836,y:.345,create:createNeedleScene},
+    // Aim higher on the Needle to keep its summit and waterline in the ring.
+    {id:"needle",slug:"world-needle",landmark:"worldNeedle",x:.836,y:.345,lensY:-.56,create:createNeedleScene},
     {id:"maelstrom",slug:"maelstrom",landmark:"maelstrom",x:.532,y:.515,create:createMaelstromScene},
     {id:"coral",slug:"orbiting-coral",landmark:"orbitingCoral",x:.145,y:.68,create:createCoralScene},
     {id:"fangs",slug:"the-fangs",article:"ice-giant-teeth",landmark:"fangs",x:.387,y:.877,create:createFangsScene},
@@ -176,12 +183,14 @@ const MapPortals=(()=>{
     const cy=(upper+lower-44)/2-r*.075;
     const f=Math.max(3.34*r,H*1.25,.6*W);
     const span=Math.max(W*4.75,H*3.6);
-    return {W,H,r,cy,f,span:Math.min(WorldChart.width,span)};
+    // Reserve some travel beyond the fully open ring even on wide displays.
+    return {W,H,r,cy,f,span:Math.min(WorldChart.width/1.3,span)};
   }
   function focus(upper,lower,baseWidth,place=current,keepOffset=false) {
     const {x,y}=place;
     const frame=framing(upper,lower);
-    const w=Math.min(WorldChart.width,frame.span*(keepOffset?camera.zoom:1));
+    const zoom=keepOffset?camera.zoom:1;
+    const w=zoom>1 ? frame.span*(WorldChart.width/frame.span)**camera.detail : frame.span*zoom;
     const scale=keepOffset?frame.r/camera.r:0;
     return {zoom:w/baseWidth,x:(.5-x)*w+(keepOffset?camera.x*scale:0),
       y:(.5-y)*w*WorldChart.height/WorldChart.width+frame.cy-frame.H/2+(keepOffset?camera.y*scale:0)};
@@ -273,7 +282,10 @@ const MapPortals=(()=>{
       }
     }
     const open=smooth(.36,.80,zoom)*near;
-    const rad=r*(.65+.39*smooth(.38,1.02,zoom));
+    const rad=r*(.65+.39*smooth(.38,1,zoom));
+    // Wheel and pinch steps multiply chart scale. Spread the closer view
+    // across all remaining steps, up to the native resolution of the map.
+    const detail=zoom>1?Math.min(1,Math.log(zoom)/Math.log(WorldChart.width/span)):0;
     const iris=8+(rad-8)*open;
     const next=open>0?closest:null;
     if(next)next.warm();
@@ -288,7 +300,7 @@ const MapPortals=(()=>{
       current=next;
       if(current)clearTimeout(current.resource.releaseTimer);
     }
-    Object.assign(camera,{cx,cy,r,f,x:px,y:py,zoom,open,rad,iris,pitch,
+    Object.assign(camera,{cx,cy,r,f,x:px,y:py,zoom,detail,lens:1+.36*detail,lensY:next?.lensY??0,open,rad,iris,pitch,
       scenePitch:.18+pitch,sin:Math.sin(pitch),cos:Math.cos(pitch)});
     sea.style.setProperty("--portal-open",open);
     if(!current)return;
@@ -335,5 +347,14 @@ const MapPortals=(()=>{
   function center(){
     return current && project(camera.cx+camera.x,camera.cy+camera.y);
   }
-  return {places,focus,aim,update,project,unproject,chart,coverage,center,get active(){return current}};
+  function zoomAnchor(x,y){
+    const c=camera;
+    if(!current || c.open<1)return null;
+    const point=unproject(x,y);
+    // Inside an open portal, an off-center wheel or pinch should not
+    // gradually push the subject out of view. Dragging still pans normally.
+    if(Math.hypot(point.x-c.cx-c.x,point.y-c.cy-c.y)>c.iris)return null;
+    return {x:c.cx+c.x,y:c.cy+c.y};
+  }
+  return {places,focus,aim,update,project,unproject,zoomAnchor,chart,coverage,center,get active(){return current}};
 })();

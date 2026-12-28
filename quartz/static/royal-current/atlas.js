@@ -651,7 +651,7 @@
     const zoom=clamp(target,minZoom,maxZoom());
     const ratio=zoom/view.zoom;
     if (!pinned) {
-      const focus=portals.unproject(x,y);
+      const focus=portals.zoomAnchor(x,y) || portals.unproject(x,y);
       view.x = view.x*ratio+(focus.x-sea.clientWidth/2)*(1-ratio);
       view.y = view.y*ratio+(focus.y-sea.clientHeight/2)*(1-ratio);
       // Below the fitted size, the chart is clamped to the middle of the
@@ -757,10 +757,18 @@
   const intendedZoom=()=>zoomMotion?.to ?? view.zoom;
   function aimAtPortal(x,y) {
     if(pinned || !byId("showPlaces").checked)return;
+    if(portals.zoomAnchor(x,y)){
+      portalAim=null;
+      return;
+    }
     if(portalAim && Math.hypot(x-(portalAim.cursorX??portalAim.x),y-(portalAim.cursorY??portalAim.y))>80)portalAim=null;
     if(portalAim)return;
     let best=1,chosen;
     for(const place of portals.places) {
+      // A distant button can straddle the perspective plane and report
+      // a rectangle covering the entire screen. Check its anchor first.
+      const p=portals.project(view.left+place.x*width*view.scale,view.top+place.y*height*view.scaleY);
+      if(p.x< -42 || p.x>sea.clientWidth+42 || p.y< -42 || p.y>sea.clientHeight+42)continue;
       const box=place.button.getBoundingClientRect();
       const distance=Math.hypot((box.x+box.width/2-x)/Math.max(42,box.width/2),
                                 (box.y+box.height/2-y)/Math.max(42,box.height/2));
