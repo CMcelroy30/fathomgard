@@ -151,31 +151,35 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
 #highlight .diversion.line { stroke: #ffda77; stroke-width: 4px }
 #markers { position: absolute; inset: 0; pointer-events: none; z-index: 2 }
 .marker {
-  --tag-gap: calc(var(--pin) * .24);
+  --tag-gap: 0px;
   position: absolute; top: 0; left: 0; width: 44px; height: 44px; pointer-events: auto;
-  display: grid; place-items: center; z-index: 1; text-decoration: none; will-change: transform;
+  display: grid; grid-template: 100% / 100%; place-items: center; z-index: 1; text-decoration: none; will-change: transform;
   -webkit-tap-highlight-color: transparent;
 }
-/* The crest is a separate, upright sibling. Pivot the metal backing about
-   the centre of its round seat, below the midpoint of the artwork. */
+/* The 240 × 408 hull has a 199px socket centred on (117, 241).
+   The socket and the upright crest share the marker's centre at any scale. */
 .hull {
-  position: absolute; width: calc(var(--pin) * .9); aspect-ratio: 240 / 408;
-  left: 50%; top: 50%; translate: -49% -57%; transform-origin: 49% 57%;
+  position: absolute; width: calc(var(--pin) * 1.06); aspect-ratio: 240 / 408;
+  left: 50%; top: 50%; translate: -48.75% -59.07%; transform-origin: 48.75% 59.07%;
   transform: rotate(var(--heading)); transition: scale .15s;
-  background: url("assets/brass-hull.webp") center / contain no-repeat;
-  filter: drop-shadow(0 0 1px #061922) drop-shadow(0 1px 1px #061922);
-  clip-path: polygon(50% 0,100% 46%,100% 73%,82% 100%,18% 100%,0 73%,0 46%);
+  background: url("assets/brass-hull.webp") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 1px #061922) drop-shadow(0 2px 2px #061922);
 }
-.marker.active .hull { scale: 1.17 }
-.marker.edge { --tag-gap: 0px }
+.marker.active :is(.hull,.coin) { scale: 1.17 }
+.marker.active .hull { filter: drop-shadow(0 1px 2px #061922) drop-shadow(0 0 6px #ffdb85bb) }
 .marker.edge .hull { display: none }
 .coin {
-  display: grid; place-items: center; width: var(--pin); height: var(--pin); border-radius: 50%;
-  background: radial-gradient(ellipse at 40% 18%,color-mix(in srgb,var(--route) 28%,#1a343b),#0c2028 85%);
-  border: 2px solid var(--route);
-  box-shadow: 0 0 0 1.5px #072027,0 0 0 2.5px #e8cf90,0 3px 0 3px #08212abd,0 5px 10px #041c25b3,inset 0 0 0 2px #0b222a;
+  position: relative; display: grid; place-items: center; width: var(--pin); height: var(--pin);
   transition: scale .15s;
 }
+/* Keep the layout and hit area intact. The visible face is 1.06 × 199/240
+   of a pin, with its coloured bezel fully inside the brass lip. */
+.coin::before {
+  content: ""; position: absolute; inset: 6%; border-radius: 50%;
+  background: radial-gradient(ellipse at 40% 18%,color-mix(in srgb,var(--route) 28%,#1a343b),#0c2028 85%);
+  box-shadow: inset 0 0 0 1px #21180b,inset 0 0 0 2.7px var(--route),inset 0 2px 4px 2px #011a20;
+}
+.coin .sigil { position: relative; width: 64%; height: 64% }
 .sigil {
   display: inline-block; width: 74%; height: 74%;
   background: url("assets/emblems.webp") var(--glyph) / 400% 200% no-repeat;
@@ -188,9 +192,12 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
 }
 .tag.above { top: auto; bottom: calc(50% + var(--pin) / 2 + 5px + var(--tag-gap)) }
 .marker.active { z-index: 3 }
-.marker.active .coin { scale: 1.17; box-shadow: 0 0 0 2px #10232b,0 0 0 3px #fff0b7,0 0 20px #ffdb85a8 }
 .marker.active .tag { visibility: hidden }
 .marker.edge .coin { scale: .84 }
+.marker.edge .coin::before {
+  inset: 0; border: 2px solid var(--route);
+  box-shadow: 0 0 0 1.5px #072027,0 0 0 2.5px #e8cf90,0 3px 0 3px #08212abd,0 5px 10px #041c25b3,inset 0 0 0 2px #0b222a;
+}
 .marker.edge::before {
   content: ""; position: absolute; height: 0; width: 0; pointer-events: none;
   border: 5px solid transparent; border-left: 7px solid #ffe1a0; border-right: none;
@@ -407,8 +414,7 @@ option { background: var(--deep) }
 #credit { position: absolute; z-index: 2; bottom: var(--lower); left: var(--gutter); background: #061f2ad9; padding: 4px 8px; border-radius: 3px; font-size: 11px; color: #c0d3d8 }
 #credit a { color: #eed5a8; text-underline-offset: 2px }
 #roster .help { border-top: 1px solid #ccb68147; margin-top: 6px; padding-top: 10px }
-.coin { position: relative }
-.marker.delayed .coin::after { content: ""; position: absolute; right: 0; bottom: 0; border: 2px solid #122e34; background: #ffd588; height: 7px; width: 7px; border-radius: 50% }
+.marker.delayed .coin::after { content: ""; position: absolute; right: 1px; bottom: 1px; border: 2px solid #122e34; background: #ffd588; height: 7px; width: 7px; border-radius: 50% }
 
 @media (max-width: 1060px) {
   nav button { padding: 0 8px; }

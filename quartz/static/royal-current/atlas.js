@@ -451,6 +451,8 @@
         // when time is running backwards or a storm holds the ship still.
         const heading=Math.atan2(ship.pos.dy*view.scaleY,ship.pos.dx*view.scale)+Math.PI/2;
         ship.node.style.setProperty("--heading",heading+"rad");
+        ship.bowY=-Math.cos(heading);
+        ship.beamY=Math.abs(Math.sin(heading));
       }
     }
     for (let pass=0; pass<8; pass++) {
@@ -489,9 +491,17 @@
         !ships.some(other => other !== ship && Math.abs(other.sx-labelX) < half+margin &&
           Math.abs(other.sy-center) < margin+10) &&
         !labels.some(label => Math.abs(label.x-labelX) < half+label.half && Math.abs(label.y-center) < 20);
-      const gap = margin + 10 + (ship.offscreen ? 0 : pinSize*.24);
-      const above = !fits(y+gap);
-      const center = above ? y-gap : y+gap;
+      // Clear the tip or a corner of the stern without leaving a large
+      // gap below a ship sailing east or west. Distances are in pin widths.
+      const clearance=side=>ship.offscreen ? 0 : pinSize*(
+        Math.max(.56,1.05*side*ship.bowY, .33*ship.beamY-.7*side*ship.bowY)-.5
+      );
+      const gap=margin+10;
+      const below=clearance(1);
+      const above=!fits(y+gap+below);
+      const extra=above ? clearance(-1) : below;
+      ship.node.style.setProperty("--tag-gap",extra+"px");
+      const center=above ? y-gap-extra : y+gap+extra;
       ship.tag.hidden = (ship.offscreen && !compactScreen.matches) || (above && !fits(center));
       ship.tag.classList.toggle("above", above);
       if (!ship.tag.hidden) labels.push({x:labelX, y:center, half});
