@@ -30,7 +30,7 @@ function createNeedleScene(canvas, ready) {
   // below a second, independently pitched plane fixed to the chart.
   let W,H,DPR,R,cx,cy,f,ca,sa,cs,ss,ox,oy,rad,iris,depth,horizon;
 
-  let chartF;
+  let rim;
   // Preserve the seed of the original miniature after its star field.
   for(let i=0;i<1400;i++)random();
   const noiseTable=Float32Array.from({length:65536},random);
@@ -38,10 +38,6 @@ function createNeedleScene(canvas, ready) {
   function noise(x,y){
     const i=floor(x),j=floor(y),dx=ease(0,1,x-i),dy=ease(0,1,y-j);
     return lerp(lerp(randAt(i,j),randAt(i+1,j),dx),lerp(randAt(i,j+1),randAt(i+1,j+1),dx),dy);
-  }
-  function rimPoint(x,y,z=0) {
-    const u=oy+y, k=chartF/(chartF-u*sa-z*ca);
-    return [cx+(ox+x)*k,cy+(u*ca-z*sa)*k,k];
   }
   function project(x,y,z=0){
     const k=f/(f-oy*sa+rad*(depth-y*ss-z*cs));
@@ -200,7 +196,7 @@ function createNeedleScene(canvas, ready) {
     return c;
   }
   function paintSea(g){
-    const center=rimPoint(0,0);
+    const center=rim.rimPoint(0,0);
     const left=max(0,center[0]-iris*1.47),right=min(W,center[0]+iris*1.47);
     const top=max(0,floor(center[1]-1.32*iris)),bot=min(H,center[1]+iris*1.49);
     g.fillStyle="#407e90";g.fillRect(0,0,W,H);
@@ -288,53 +284,6 @@ function createNeedleScene(canvas, ready) {
       g.fillStyle="#fffce8";g.shadowColor="#052833";g.shadowBlur=2;g.shadowOffsetY=1;g.fill();g.restore();
     }
   }
-  // Cast a real circle onto the map's tilted plane, then use that same
-  // outline for both the window and its brass lip.
-  function contour(radius,z=0,n=128) {
-    const p=new Path2D();
-    for(let i=0;i<n;i++){
-      const a=i*tau/n, [x,y]=rimPoint(radius*cos(a),radius*sin(a),z);
-      p.lineTo(x,y);
-    }
-    p.closePath();return p;
-  }
-  function metal(g,r,s,mouth){
-    const center=rimPoint(0,0),x=center[0],y=center[1];
-    const gold=stops(g.createLinearGradient(x-r,y-r*.86,x+r,y+r*.86),
-      ["#643921","#ce8b41","#fff1ac","#c08335","#875128","#ffe9a0","#bc783a","#ffedb5","#7f4018"]);
-    const stroke=(path,color,w)=>{g.strokeStyle=color;g.lineWidth=w;g.stroke(path)};
-    const width=1+2.05*s;
-    g.save();
-    g.clip(mouth);
-    stroke(mouth,"#031d3340",r*.20);
-    stroke(mouth,"#0215224d",r*.073);
-    stroke(mouth,"#06121698",r*.031);
-    stroke(mouth,"#a7ffe9ca",2.1);
-    g.restore();
-    const lip=contour(r+width*1.6);
-    g.lineJoin="round";
-    stroke(lip,"#161c1d",width*3.02);
-    stroke(lip,gold,width*2.53);
-    stroke(lip,"#402711",width*1.83);
-    stroke(lip,"#11323a",width*1.33);
-    stroke(contour(r+.46*width),"#fff0bfa8",.78);
-    if(s<.36)return;
-    const along=(a,l)=>rimPoint(cos(a)*l,sin(a)*l);
-    g.globalAlpha=ease(.36,.75,s);
-    for(let i=0;i<120;i++) {
-      const a=i*tau/120;
-      line(g,along(a,r+width),along(a,r+width*(i%5===0?2.4:1.68)),i%5===0?"#fff5c3":"#e7b973be",i%5===0?1.45:.83);
-    }
-    for(let i=0;i<8;i++){
-      const a=i*pi/4,len=i%2?width*2.42:width*4.3;
-      const pt=(u,v)=>rimPoint((r+width*1.6+u)*cos(a)-v*sin(a),(r+width*1.6+u)*sin(a)+v*cos(a));
-      const verts=[pt(-len*.64,0),pt(0,-len*.51),pt(len*1.09,0),pt(0,len*.51)];
-      path(g,verts,"#37231c",2.4,true);path(g,verts,gold);
-      path(g,[pt(-len*.42,0),pt(0,-len*.28),pt(len*.75,0),pt(0,len*.28)],"#12343a");
-      disk(g,...pt(0,0).slice(0,2),len*.13,"#98ffe3");
-    }
-    g.globalAlpha=1;
-  }
   const layers=[buffer(),buffer(),buffer()];
 
   const prepare=c=>{
@@ -343,7 +292,7 @@ function createNeedleScene(canvas, ready) {
   };
 
   const drawLayer=c=>ctx.drawImage(c,0,0,W,H);
-  let mask, reveal, lastFrame=0, time=0;
+  let lastFrame=0, time=0;
 
   // Build the sea texture in small batches. Nothing in this miniature
   // advances the voyage clock or uses the simulation's random numbers.
@@ -365,26 +314,13 @@ function createNeedleScene(canvas, ready) {
   function layout(camera) {
     R=camera.r;
     f=3.34*R;
-    chartF=camera.f;
+    rim=portalRim(canvas,camera,layers);
+    ({W,H,DPR,cx,cy,iris}=rim);
     ca=camera.cos; sa=camera.sin;
     cs=cos(.18+camera.pitch); ss=sin(.18+camera.pitch);
     ox=camera.x; oy=camera.y;
-    reveal=camera.open;
-    rad=R*(.65+.39*ease(.38,1.02,camera.zoom));
-    iris=lerp(8,rad,reveal);
+    rad=iris;
     depth=2.46; horizon=.506;
-    // Only allocate the footprint of the opening, even on a 4K chart.
-    W=H=Math.ceil(R*2.9);
-    DPR=min(window.devicePixelRatio||1,2,1440/W);
-    if(canvas.width!==round(W*DPR)) {
-      for(const c of [canvas,...layers])c.width=c.height=round(W*DPR);
-    }
-    canvas.style.width=canvas.style.height=W+"px";
-    const k=chartF/(chartF-oy*sa);
-    const left=round(camera.cx+ox*k-W/2),top=round(camera.cy+oy*ca*k-H/2);
-    canvas.style.transform="translate("+left+"px,"+top+"px)";
-    cx=camera.cx-left; cy=camera.cy-top;
-    mask=contour(iris);
     paintSea(prepare(layers[0]));
     rocks(prepare(layers[1]),true);
     rocks(prepare(layers[2]),false);
@@ -392,17 +328,13 @@ function createNeedleScene(canvas, ready) {
   function draw(now) {
     if(lastFrame)time+=min((now-lastFrame)/1000,.06);
     lastFrame=now;
-    const g=prepare(canvas);
-    g.save();
-    g.shadowBlur=R*.13;g.shadowOffsetY=R*.043;g.shadowColor="#000f16ea";
-    g.fillStyle="#083347";g.fill(mask);g.restore();
-    g.save();g.clip(mask);
+    const g=ctx;
+    rim.begin(g);
     drawLayer(layers[0]);seaLight(g,time);
     drawLayer(layers[1]);cutter(g,time,true);cloudBand(g,time,false);
     drawLayer(layers[2]);cutter(g,time);cloudBand(g,time,true);
     birds(g,time);
-    g.restore();
-    metal(g,iris,reveal,mask);
+    rim.end(g);
   }
   function release() {
     for(const c of [canvas,...layers])c.width=c.height=1;
@@ -410,124 +342,3 @@ function createNeedleScene(canvas, ready) {
   }
   return {layout,draw,release,get ready(){return !!water}};
 }
-
-// The chart uses CSS perspective. Project the floating city pieces with
-// the same camera, and unproject the viewport for gestures and tile loading.
-const WorldNeedle=(()=>{
-  "use strict";
-  const x=.836,y=.345;
-  const canvas=document.getElementById("needleScene");
-  const bar=document.getElementById("needleBar");
-  const sea=document.getElementById("sea");
-  const button=document.getElementById("openNeedle");
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-  const camera={pitch:0,open:0};
-  let scene,dirty=false,raf=0,last=0,releaseTimer;
-  const smooth=(lo,hi,v)=>{
-    const t=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));
-    return t*t*(3-2*t);
-  };
-  const targetWidth=(w,h)=>Math.min(16384,Math.max(w*4.75,h*3.6));
-  function framing(upper,lower) {
-    const W=sea.clientWidth,H=sea.clientHeight;
-    const r=Math.max(54,Math.min(.395*W,.50*(lower-upper-44)));
-    const cy=(upper+lower-44)/2-r*.075;
-    return {W,H,r,cy,span:targetWidth(W,H)};
-  }
-  function focus(upper,lower,baseWidth,keepOffset=false) {
-    const frame=framing(upper,lower);
-    const w=Math.min(WorldChart.width,frame.span*(keepOffset?camera.zoom:1));
-    const scale=keepOffset?frame.r/camera.r:0;
-    return {zoom:w/baseWidth,x:(.5-x)*w+(keepOffset?camera.x*scale:0),
-      y:(.5-y)*w*WorldChart.height/WorldChart.width+frame.cy-frame.H/2+(keepOffset?camera.y*scale:0)};
-  }
-  function schedule() {
-    if(!raf && !document.hidden && camera.open && scene?.ready)raf=requestAnimationFrame(frame);
-  }
-  function frame(now) {
-    raf=0;
-    if(!camera.open || document.hidden)return;
-    if(dirty || now-last>=31) {
-      if(dirty)scene.layout(camera);
-      scene.draw(now);
-      if(canvas.hidden) {
-        canvas.hidden=false;
-        sea.classList.add("needle-open");
-      }
-      dirty=false;
-      last=now;
-    }
-    if(!reduced.matches)schedule();
-  }
-  function warm() {
-    if(!scene)scene=createNeedleScene(canvas,schedule);
-  }
-  button.addEventListener("pointerenter",warm);
-  button.addEventListener("focus",warm);
-  document.addEventListener("visibilitychange",schedule);
-  reduced.addEventListener("change",schedule);
-
-  function update(left,top,w,h,upper,lower,enabled) {
-    const {W,H,r,cy,span}=framing(upper,lower);
-    const zoom=w/span;
-    if(!camera.pitch && (!enabled || zoom<.31))return;
-    const cx=W/2;
-    const px=left+w*x-cx,py=top+h*y-cy;
-    // Let the lens drift with the terrain for a full side-to-side pan.
-    // Fade it back into the chart when its location leaves the viewport.
-    const near=enabled ? (1-smooth(Math.max(.96*r,W*.255),W*.5+.2*r,Math.abs(px)))*
-      (1-smooth(.56*r,H*.48,Math.abs(py))) : 0;
-    const pitch=.636*smooth(.33,.95,zoom)*near;
-    const open=smooth(.435,.822,zoom)*near;
-    if(near && zoom>.31)warm();
-    if(!open && camera.open) {
-      canvas.hidden=bar.hidden=true;
-      sea.classList.remove("needle-open");
-      clearTimeout(releaseTimer);
-      releaseTimer=setTimeout(()=>scene.release(),2400);
-    }
-    const f=Math.max(3.34*r,H*1.25,.6*W);
-    Object.assign(camera,{cx,cy,r,f,x:px,y:py,zoom,open,pitch,sin:Math.sin(pitch),cos:Math.cos(pitch)});
-    if(!open)return;
-    clearTimeout(releaseTimer);
-    const anchor=project(cx+px,cy+py);
-    sea.style.setProperty("--needle-light",open);
-    sea.style.setProperty("--needle-size",r+"px");
-    sea.style.setProperty("--needle-left",anchor.x+"px");
-    sea.style.setProperty("--needle-top",anchor.y+"px");
-    bar.hidden=open<.42;
-    bar.style.left=Math.min(W-156,Math.max(156,anchor.x))+"px";
-    bar.style.top=Math.min(lower-44,Math.max(upper,anchor.y+r*1.03+9))+"px";
-    dirty=true;
-    schedule();
-  }
-  function project(x,y) {
-    const c=camera;
-    if(!c.pitch)return {x,y};
-    const k=c.f/Math.max(.1*c.f,c.f-(y-c.cy)*c.sin);
-    return {x:c.cx+(x-c.cx)*k,y:c.cy+(y-c.cy)*k*c.cos};
-  }
-  function unproject(x,y) {
-    const c=camera;
-    if(!c.pitch)return {x,y};
-    const dy=(y-c.cy)/(c.cos+(y-c.cy)*c.sin/c.f);
-    return {x:c.cx+(x-c.cx)*(1-dy*c.sin/c.f),y:c.cy+dy};
-  }
-  function chart(left,top,w,h,W,H) {
-    const c=camera;
-    if(!c.pitch) {
-      WorldChart.draw(left,top,w,h,W,H);
-      return "translate("+left+"px,"+top+"px)";
-    }
-    const a=unproject(0,0),b=unproject(W,0),d=unproject(W,H);
-    WorldChart.draw(left-a.x,top-a.y,w,h,b.x-a.x,d.y-a.y);
-    return "translate("+c.cx+"px,"+c.cy+"px) perspective("+c.f+"px) rotateX("+c.pitch+"rad) translate("+
-      (left-c.cx)+"px,"+(top-c.cy)+"px)";
-  }
-  function covers(px,py) {
-    if(canvas.hidden)return false;
-    const p=unproject(px,py),c=camera;
-    return Math.hypot(p.x-c.cx-c.x,p.y-c.cy-c.y)<c.r*c.open+17;
-  }
-  return {x,y,focus,update,project,unproject,chart,covers,warm,get active(){return camera.open>0}};
-})();

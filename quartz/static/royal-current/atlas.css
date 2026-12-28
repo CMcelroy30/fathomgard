@@ -102,54 +102,58 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
   max-width: min(400px,55vw); max-height: min(320px,48vh);
   -webkit-tap-highlight-color: transparent;
 }
-#worldNeedle, #openNeedle { left: var(--needle-x); top: var(--needle-y) }
 #worldNeedle { width: max(11%,155px); height: max(20%,110px) }
-#worldNeedle span { translate: 0 -42px }
-#openNeedle {
+:is(#worldNeedle,#maelstrom) span { translate: 0 -42px }
+.portal-button {
   position: absolute; pointer-events: auto; translate: -50% -50%; width: 44px; height: 44px;
   border-radius: 50%; cursor: zoom-in; -webkit-tap-highlight-color: transparent;
 }
-#openNeedle svg {
+.portal-button svg {
   width: clamp(32px,2.9vw,41px); height: auto; filter: drop-shadow(0 2px 3px #021019);
   transition: scale .2s, filter .2s;
 }
-#openNeedle:is(:hover,:focus-visible) svg {
+.portal-button:is(:hover,:focus-visible) svg {
   scale: 1.12; filter: drop-shadow(0 0 6px #ffcf79) drop-shadow(0 2px 2px #021019);
 }
-#sea:not(.dragging) #landmarks:has(#openNeedle:is(:hover,:focus-visible)) #worldNeedle span {
+#sea:not(.dragging) .landmark:has(+ .portal-button:is(:hover,:focus-visible)) span {
   opacity: 1; pointer-events: auto;
 }
-#sea.needle-open :is(#worldNeedle,#openNeedle), .marker.behind-needle { visibility: hidden }
-#needleShade {
+#sea[data-portal="needle"] :is(#worldNeedle,#openNeedle),
+#sea[data-portal="maelstrom"] :is(#maelstrom,#openMaelstrom), .marker.behind-portal { visibility: hidden }
+#portalShade {
   position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(circle at var(--needle-left) var(--needle-top), #001422c4 var(--needle-size), #0017244f calc(1.65 * var(--needle-size))),
+  background: radial-gradient(circle at var(--portal-left) var(--portal-top), #001422c4 var(--portal-size), #0017244f calc(1.65 * var(--portal-size))),
               radial-gradient(ellipse, transparent 44%, #00071666);
   opacity: 0;
 }
-.needle-open #needleShade { opacity: var(--needle-light); transform: translateZ(0) }
-.needle-open #world.close-up #tiles::after {
+#sea[data-portal] #portalShade { opacity: var(--needle-light); transform: translateZ(0) }
+#sea[data-portal] #world.close-up #tiles::after {
   content: ""; position: absolute; inset: 0 0 0 auto; width: 180px;
   background: linear-gradient(to left,#010206,transparent);
 }
-.needle-open .marker.edge:not(.active,:hover,:focus-visible) { opacity: .56 }
-.needle-open .marker.edge .tag { visibility: hidden }
-#needleScene { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none }
-#needleBar {
+#sea[data-portal] .marker.edge:not(.active,:hover,:focus-visible) { opacity: .56 }
+#sea[data-portal] .marker.edge .tag { visibility: hidden }
+.portal-scene { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none }
+.portal-bar {
   position: absolute; left: 50%; translate: -50% 0; z-index: 3;
   display: flex; align-items: center; color: var(--cream); white-space: nowrap;
   background: radial-gradient(ellipse,#00101ca8,transparent 71%);
   filter: drop-shadow(0 2px 3px #031019);
 }
-#needleWiki {
+.portal-bar a {
   min-height: 44px; display: inline-flex; align-items: center; gap: 9px; padding: 0 6px;
   font: 550 clamp(16px,1.6vw,25px)/1.2 var(--atlas); letter-spacing: .085em; text-decoration: none;
   text-shadow: 0 1px 2px #00111f,0 0 12px #00111f;
 }
-#needleWiki svg { width: 15px; height: 15px; color: #ffda8a }
-#closeNeedle { width: 44px; height: 44px }
-#closeNeedle svg { border: 1px solid #d5ac70dc; background: #081b25c9; border-radius: 50%; padding: 4px; width: 26px; height: 26px }
+.portal-bar a svg { width: 15px; height: 15px; color: #ffda8a }
+.portal-bar button { width: 44px; height: 44px }
+.portal-bar button svg { border: 1px solid #d5ac70dc; background: #081b25c9; border-radius: 50%; padding: 4px; width: 26px; height: 26px }
+@media (prefers-reduced-motion: no-preference) {
+  .portal-scene, .portal-bar { animation: portal-appear .21s ease-out }
+}
+@keyframes portal-appear { from { opacity: 0 } to { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) {
-  #openNeedle svg { transition: none }
+  .portal-button svg { transition: none }
 }
 #redSea { left: 77%; top: 18.8%; width: 22%; height: 17% }
 #landmarks #iceGiantTeeth {
@@ -157,7 +161,7 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
   width: 93%; height: 8%; min-height: 32px; max-width: none; max-height: none;
 }
 #iceGiantTeeth span { position: absolute; left: var(--ice-x,60%); top: var(--ice-y,38%); translate: -50% -50% }
-#maelstrom { left: 53.2%; top: 51.5%; width: max(20%,180px); height: max(24%,120px) }
+#maelstrom { width: max(20%,180px); height: max(24%,120px) }
 #orbitingCoral { left: 14.5%; top: 68%; width: max(12%,146px); height: max(16%,108px) }
 .landmark span {
   pointer-events: none; white-space: nowrap; display: inline-flex; align-items: center;

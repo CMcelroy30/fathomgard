@@ -16,9 +16,7 @@
   const { width, height, edges, ships } = window.ROYAL_ROUTES;
   const sea = byId("sea");
   const world = byId("world");
-  const needle = WorldNeedle;
-  world.style.setProperty("--needle-x",needle.x*100+"%");
-  world.style.setProperty("--needle-y",needle.y*100+"%");
+  const portals = MapPortals;
   const params=new URLSearchParams(location.search);
   let minZoom=1;
   const card = byId("details");
@@ -40,7 +38,7 @@
   let focusMove = null;
   let focusFrame;
   let zoomMotion=null, zoomFrame;
-  let needleReturn=null,needleAim=null;
+  let portalReturn=null,portalAim=null;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let hoverPoint = null;
   let elapsed = 0;
@@ -144,14 +142,16 @@
       }
     });
   }
-  byId("needleWiki").href=byId("worldNeedle").href;
-  byId("openNeedle").onclick=event=>{
-    const moved=landmarkPress?.moved;
-    landmarkPress=null;
-    if(event.detail && moved)return;
-    flyNeedle(true,event.detail===0);
-  };
-  byId("closeNeedle").onclick=event=>flyNeedle(false,event.detail===0);
+  for(const place of portals.places) {
+    place.bar.querySelector("a").href=place.link.href;
+    place.button.onclick=event=>{
+      const moved=landmarkPress?.moved;
+      landmarkPress=null;
+      if(event.detail && moved)return;
+      flyPortal(place,true,event.detail===0);
+    };
+    place.close.onclick=event=>flyPortal(place,false,event.detail===0);
+  }
   // The ice extends across almost the entire chart. At close zoom the middle
   // of that band can be off screen, so label the stretch under the pointer.
   const ice=byId("iceGiantTeeth");
@@ -276,7 +276,7 @@
       }
       for (const area of [showWeather.checked && selected.pos.weather,showFish.checked && selected.pos.haul?.school]) {
         if (!area) continue;
-        const {x:wx,y:wy}=needle.project(view.left+area.x*view.scale,view.top+area.y*view.scaleY);
+        const {x:wx,y:wy}=portals.project(view.left+area.x*view.scale,view.top+area.y*view.scaleY);
         if (wx>x-25 && wx<x+w+25 && wy>y-25 && wy<y+h+25) cost+=2200;
       }
       return {x,y,cost};
@@ -452,7 +452,7 @@
     }
     for (const ship of ships) {
       const mapX=view.left+ship.pos.x*view.scale, mapY=view.top+ship.pos.y*view.scaleY;
-      const point=needle.project(mapX,mapY);
+      const point=portals.project(mapX,mapY);
       ship.sx=point.x;
       ship.sy=point.y;
       const {sx,sy}=ship;
@@ -464,7 +464,7 @@
       } else {
         // The bow points up in the artwork. Use the forward tangent even
         // when time is running backwards or a storm holds the ship still.
-        const next=needle.project(mapX+ship.pos.dx*view.scale,mapY+ship.pos.dy*view.scaleY);
+        const next=portals.project(mapX+ship.pos.dx*view.scale,mapY+ship.pos.dy*view.scaleY);
         const heading=Math.atan2(next.y-sy,next.x-sx)+Math.PI/2;
         ship.node.style.setProperty("--heading",heading+"rad");
         ship.bowY=-Math.cos(heading);
@@ -493,7 +493,7 @@
     const labels = [];
     for (const ship of ships) {
       const x = ship.sx, y = ship.sy;
-      ship.node.classList.toggle("behind-needle",!ship.offscreen && needle.covers(x,y));
+      ship.node.classList.toggle("behind-portal",!ship.offscreen && portals.covers(x,y));
       ship.node.style.transform = "translate3d("+(x-22)+"px,"+(y-22)+"px,0)";
       // At close passes, put one name above and one below the two emblems.
       // Try the other side if a nearby ship or an existing name is in the way.
@@ -502,7 +502,7 @@
       // Nudge their names inwards if there is room above or below the pin.
       const labelX=compactScreen.matches ? clamp(x,half+5,widthPx-half-5) : x;
       ship.tag.style.marginLeft=labelX===x ? "" : (labelX-x)+"px";
-      const fits = center => center > upper-6 && center < lower && !needle.covers(labelX,center) &&
+      const fits = center => center > upper-6 && center < lower && !portals.covers(labelX,center) &&
         labelX >= half && labelX <= widthPx-half &&
         !(labelX+half>zoom.left && center>zoom.top-12 && center<zoom.bottom+12) &&
         !ships.some(other => other !== ship && Math.abs(other.sx-labelX) < half+margin &&
@@ -527,8 +527,8 @@
     const shifts=view.scale<.5 ? [0] : [0,-34,34];
     for (const label of byId("places").children) {
       const box = label.getBBox();
-      const {x:left,y:top}=needle.project(view.left+box.x*view.scale,view.top+box.y*view.scaleY);
-      const end=needle.project(view.left+(box.x+box.width)*view.scale,view.top+(box.y+box.height)*view.scaleY);
+      const {x:left,y:top}=portals.project(view.left+box.x*view.scale,view.top+box.y*view.scaleY);
+      const end=portals.project(view.left+(box.x+box.width)*view.scale,view.top+(box.y+box.height)*view.scaleY);
       const right=end.x, height=end.y-top;
       const shift=shifts.find(dy=>{
         const y=top+dy;
@@ -538,7 +538,7 @@
         return !ships.some(({sx,sy}) => sx>=left-40 && sx<=right+40 &&
             sy>=y-margin-20 && sy<=y+height+margin) &&
           !layers.symbols.some(p=>{
-            const {x:sx,y:sy}=needle.project(view.left+p.x*view.scale,view.top+p.y*view.scaleY);
+            const {x:sx,y:sy}=portals.project(view.left+p.x*view.scale,view.top+p.y*view.scaleY);
             return sx>=left-20 && sx<=right+20 && sy>=y-20 && sy<=y+height+20;
           });
       });
@@ -608,11 +608,12 @@
     view.top+=weight*(upper+lower-sea.clientHeight)/2;
     world.style.width = w+"px";
     world.style.height = h+"px";
-    const wasOpen=needle.active;
-    needle.update(view.left,view.top,w,h,upper,lower,!pinned && byId("showPlaces").checked);
-    if(!needle.active && wasOpen && !pinned && !zoomMotion?.flight)needleReturn=null;
-    if(needle.active && !wasOpen)hideLandmark();
-    world.style.transform=needle.chart(view.left,view.top,w,h,sea.clientWidth,sea.clientHeight);
+    const wasOpen=portals.active;
+    portals.update(view.left,view.top,w,h,upper,lower,!pinned && byId("showPlaces").checked,
+      zoomMotion?.flight?.enter===false);
+    if(!portals.active && wasOpen && !pinned && !zoomMotion?.flight)portalReturn=null;
+    if(portals.active && !wasOpen)hideLandmark();
+    world.style.transform=portals.chart(view.left,view.top,w,h,sea.clientWidth,sea.clientHeight);
     byId("zoomIn").disabled = view.zoom>=limit;
     byId("zoomOut").disabled = view.zoom<=minZoom;
     // The border stays registered to the painting. Fade the stars, mask and
@@ -629,16 +630,16 @@
     const zoom=clamp(target,minZoom,maxZoom());
     const ratio=zoom/view.zoom;
     if (!pinned) {
-      const focus=needle.unproject(x,y);
+      const focus=portals.unproject(x,y);
       view.x = view.x*ratio+(focus.x-sea.clientWidth/2)*(1-ratio);
       view.y = view.y*ratio+(focus.y-sea.clientHeight/2)*(1-ratio);
       // Below the fitted size, the chart is clamped to the middle of the
       // window. Keep the initial target through that stop and ease it in.
-      if(needleAim && ratio>1) {
-        const center=needle.focus(upper,lower,fittedWidth());
+      if(portalAim && ratio>1) {
+        const center=portals.focus(upper,lower,fittedWidth(),portalAim.place);
         const blend=ease(clamp((zoom/center.zoom-.22)/.6,0,1));
-        view.x=center.x*zoom/center.zoom+(needleAim.x-sea.clientWidth/2)*(1-blend);
-        view.y=center.y*zoom/center.zoom+(needleAim.y-sea.clientHeight/2)*(1-blend);
+        view.x=center.x*zoom/center.zoom+(portalAim.x-sea.clientWidth/2)*(1-blend);
+        view.y=center.y*zoom/center.zoom+(portalAim.y-sea.clientHeight/2)*(1-blend);
       }
     }
     view.autoZoom=false;
@@ -648,11 +649,11 @@
   function stopZoom() {
     cancelAnimationFrame(zoomFrame);
     zoomMotion=null;
-    needleAim=null;
+    portalAim=null;
   }
   // Fly on the same chart as wheel and pinch. Releasing the camera to
   // a gesture partway through the flight leaves it exactly where it is.
-  function flyNeedle(enter,keyboard=false) {
+  function flyPortal(place,enter,keyboard=false) {
     stopZoom();
     dismiss();
     closeMenus();
@@ -660,15 +661,15 @@
     const from={zoom:view.zoom,x:view.x,y:view.y,autoZoom:view.autoZoom};
     let dest;
     if(enter) {
-      needle.warm();
-      needleReturn=from;
-      dest=needle.focus(upper,lower,fittedWidth());
+      place.warm();
+      portalReturn=from;
+      dest=portals.focus(upper,lower,fittedWidth(),place);
     } else {
-      dest=needleReturn||{zoom:minZoom,x:0,y:0};
-      needleReturn=null;
+      dest=portalReturn||{zoom:minZoom,x:0,y:0};
+      portalReturn=null;
     }
     const start=performance.now();
-    zoomMotion={start,last:start,to:dest.zoom,duration:enter?1360:1000,flight:{enter,keyboard,from,dest}};
+    zoomMotion={start,last:start,to:dest.zoom,duration:enter?1360:1000,flight:{enter,keyboard,from,dest,place}};
     if(reduceMotion.matches)zoomTick(start+zoomMotion.duration);
     else zoomFrame=requestAnimationFrame(zoomTick);
   }
@@ -688,7 +689,7 @@
       if(t<1)zoomFrame=requestAnimationFrame(zoomTick);
       else {
         zoomMotion=null;
-        if(keyboard)byId(enter?"closeNeedle":"openNeedle").focus({preventScroll:true});
+        if(keyboard)(enter?m.flight.place.close:m.flight.place.button).focus({preventScroll:true});
       }
       return;
     }
@@ -711,7 +712,10 @@
     if (zoomMotion?.to===to) return;
     finishMove();
     if (reduceMotion.matches || to===view.zoom) {
-      stopZoom();
+      // Keep the wheel's target through the fitted-size stop even when
+      // there are no animation frames between successive zoom steps.
+      cancelAnimationFrame(zoomFrame);
+      zoomMotion=null;
       applyZoom(to,x,y);
       return;
     }
@@ -722,11 +726,16 @@
     zoomMotion={from:view.zoom,to,x,y,distance,duration,start,last:start,slope,velocity:slope*distance/duration};
   }
   const intendedZoom=()=>zoomMotion?.to ?? view.zoom;
-  function aimAtNeedle(x,y) {
+  function aimAtPortal(x,y) {
     if(pinned || !byId("showPlaces").checked)return;
-    const box=byId("openNeedle").getBoundingClientRect();
-    if(!needle.active && Math.hypot(box.x+box.width/2-x,box.y+box.height/2-y)<42)needleAim={x,y};
-    else if(needleAim && Math.hypot(x-needleAim.x,y-needleAim.y)>80)needleAim=null;
+    if(!portals.active)for(const place of portals.places) {
+      const box=place.button.getBoundingClientRect();
+      if(Math.hypot(box.x+box.width/2-x,box.y+box.height/2-y)<42) {
+        portalAim={x,y,place};
+        return;
+      }
+    }
+    if(portalAim && Math.hypot(x-portalAim.x,y-portalAim.y)>80)portalAim=null;
   }
   // Keep the exact fitted view as a stop between the buffer and close-ups.
   byId("zoomIn").onclick = () => zoomTo(intendedZoom()<1 ? 1 : intendedZoom()*1.5);
@@ -737,8 +746,8 @@
     event.preventDefault();
     const box = sea.getBoundingClientRect();
     const unit=event.deltaMode===1 ? 16 : event.deltaMode===2 ? box.height : 1;
-    if(event.deltaY<0)aimAtNeedle(event.clientX,event.clientY);
-    else needleAim=null;
+    if(event.deltaY<0)aimAtPortal(event.clientX,event.clientY);
+    else portalAim=null;
     zoomTo(intendedZoom()*Math.exp(-event.deltaY*unit*.0016),event.clientX-box.left,event.clientY-box.top,200);
   },{passive:false});
   const pointers = new Map();
@@ -749,7 +758,7 @@
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)};
   }
   sea.onpointerdown = event => {
-    const landmark=event.target.closest(".landmark,#openNeedle");
+    const landmark=event.target.closest(".landmark,.portal-button");
     if (event.button!==0 || (!landmark && event.target.closest("a,button,.panel,#signs"))) return;
     stopZoom();
     if (pointers.size) {
@@ -770,7 +779,7 @@
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     if(pointers.size===2) {
       const mid=gesture();
-      aimAtNeedle(mid.x,mid.y);
+      aimAtPortal(mid.x,mid.y);
     }
     (landmark || sea).setPointerCapture(event.pointerId);
     if (view.zoom>1 && !pinned && !landmark) sea.classList.add("dragging");
@@ -787,7 +796,7 @@
       const after = gesture();
       if (waterTap && Math.hypot(event.clientX-waterTap.x,event.clientY-waterTap.y)>8) waterTap=null;
       if (!pinned) {
-        const a=needle.unproject(before.x,before.y),b=needle.unproject(after.x,after.y);
+        const a=portals.unproject(before.x,before.y),b=portals.unproject(after.x,after.y);
         view.x += b.x-a.x;
         view.y += b.y-a.y;
       }
@@ -811,7 +820,7 @@
   };
   sea.onpointerup = sea.onpointercancel = event => {
     pointers.delete(event.pointerId);
-    needleAim=null;
+    portalAim=null;
     if (event.type==="pointerup" && waterTap?.id===event.pointerId && pinned) dismiss();
     waterTap=null;
     if (!pointers.size) sea.classList.remove("dragging");
@@ -821,9 +830,10 @@
   };
   document.addEventListener("keydown", event => {
     if (event.key==="Escape") {
-      if((needle.active || zoomMotion?.flight?.enter) && !selected && !layers.active &&
+      if((portals.active || zoomMotion?.flight?.enter) && !selected && !layers.active &&
           !menus.some(([,panel])=>!byId(panel).hidden)) {
-        flyNeedle(false,byId("needleBar").contains(document.activeElement));
+        const place=portals.active || zoomMotion.flight.place;
+        flyPortal(place,false,place.bar.contains(document.activeElement));
         return;
       }
       hideLandmark();
@@ -912,10 +922,13 @@
   if (focusShip) {
     inspect(focusShip,true);
   } else if (school) selectField(school.id);
-  else if(params.get("portal")==="world-needle")flyNeedle(true);
+  else {
+    const place=portals.places.find(p=>p.slug===params.get("portal"));
+    if(place)flyPortal(place,true);
+  }
   const resize=new ResizeObserver(()=>{
-    if(needle.active && !pinned && !zoomMotion) {
-      Object.assign(view,needle.focus(header.offsetTop+header.offsetHeight+10,footer.offsetTop-10,fittedWidth(),true));
+    if(portals.active && !pinned && !zoomMotion) {
+      Object.assign(view,portals.focus(header.offsetTop+header.offsetHeight+10,footer.offsetTop-10,fittedWidth(),portals.active,true));
     }
     fit();
   });
