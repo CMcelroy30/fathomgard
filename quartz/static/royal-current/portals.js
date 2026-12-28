@@ -1,5 +1,37 @@
-// Both landmarks have the same engraved rim and perspective on the chart.
-// The content below this aperture has its own recessed camera.
+// The World Needle's viewing geometry is shared by every miniature.
+// Local coordinates run east, south and up in units of the portal radius.
+// The sea sits below the chart. Objects at different heights pass behind
+// the rim at different rates, without steering the camera while dragging.
+function portalView(camera,cx,cy,W,H) {
+  const {x:ox,y:oy,cos:ca,sin:sa,rad}=camera;
+  const f=3.34*camera.r,depth=2.46,horizon=.506;
+  const cs=Math.cos(camera.scenePitch),ss=Math.sin(camera.scenePitch);
+  const distance=f-oy*sa+rad*depth,level=oy*ca+rad*horizon;
+  function project(x,y,z=0){
+    const k=f/(distance-rad*(y*ss+z*cs));
+    return [cx+(ox+rad*x)*k,cy+(level+rad*(y*cs-z*ss))*k,rad*k];
+  }
+  // Intersect the ray through a canvas pixel with the water at z=0.
+  function waterAt(x,y) {
+    const q=(y-cy)/f;
+    const v=(q*distance-level)/(rad*(cs+q*ss));
+    const k=(distance-rad*v*ss)/f;
+    return [((x-cx)*k-ox)/rad,v,k/rad,k/rad/(cs+q*ss)];
+  }
+  // The same projection in homogeneous clip coordinates, column major.
+  function column(x,y,z,w){
+    const d=(distance*w-rad*(y*ss+z*cs))/f;
+    return [(2*cx/W-1)*d+2*(ox*w+rad*x)/W,
+      (1-2*cy/H)*d-2*(level*w+rad*(y*cs-z*ss))/H,d-.5*w,d];
+  }
+  const matrix=new Float32Array([
+    ...column(1,0,0,0),...column(0,1,0,0),...column(0,0,1,0),...column(0,0,0,1)
+  ]);
+  const eye=[-ox/rad,(ss*distance-cs*level)/rad,(cs*distance+ss*level)/rad];
+  return {project,waterAt,matrix,cs,ss,eye};
+}
+
+// The engraved rim stays on the chart plane, above the scene.
 function portalRim(canvas,camera,layers=[]) {
   const {cos,sin,round,min,PI:pi}=Math,tau=pi*2;
   const {r:R,f:chartF,cos:ca,sin:sa,x:ox,y:oy}=camera;
@@ -97,7 +129,7 @@ function portalRim(canvas,camera,layers=[]) {
   }
   // Scenes report a feature in canvas pixels, including its own parallax.
   const labelAt=(x,y)=>({x:left+x,y:top+y});
-  return {W,H,DPR,cx,cy,iris,rad,begin,end,rimPoint,labelAt};
+  return {W,H,DPR,iris,rad,begin,end,rimPoint,labelAt,view:portalView(camera,cx,cy,W,H)};
 }
 
 // The chart uses CSS perspective. Project the floating city pieces with
@@ -110,8 +142,12 @@ const MapPortals=(()=>{
   const places=[
     {id:"needle",slug:"world-needle",landmark:"worldNeedle",x:.836,y:.345,create:createNeedleScene},
     {id:"maelstrom",slug:"maelstrom",landmark:"maelstrom",x:.532,y:.515,create:createMaelstromScene},
-    {id:"coral",slug:"orbiting-coral",landmark:"orbitingCoral",x:.145,y:.68,create:createCoralScene}
+    {id:"coral",slug:"orbiting-coral",landmark:"orbitingCoral",x:.145,y:.68,create:createCoralScene},
+    {id:"glass",slug:"glasswater-expanse",landmark:"glassNorth",x:.515,y:.14,create:createGlasswaterScene},
+    {id:"glass",slug:"glasswater-expanse",landmark:"glassSouth",x:.53,y:.792,create:createGlasswaterScene}
   ];
+  // Both stretches of the Expanse look into one scene and use one canvas.
+  const scenes=new Map();
   for(const p of places){
     const suffix=p.id[0].toUpperCase()+p.id.slice(1);
     p.button=document.getElementById(p.landmark);
@@ -120,7 +156,9 @@ const MapPortals=(()=>{
     p.canvas=document.getElementById(p.id+"Scene");
     p.button.style.left=p.x*100+"%";
     p.button.style.top=p.y*100+"%";
-    p.warm=()=>{if(!p.scene)p.scene=p.create(p.canvas,schedule)};
+    if(!scenes.has(p.id))scenes.set(p.id,{});
+    p.resource=scenes.get(p.id);
+    p.warm=()=>{p.scene=p.resource.scene??=p.create(p.canvas,schedule)};
     p.button.addEventListener("pointerenter",p.warm);
     p.button.addEventListener("focus",p.warm);
   }
@@ -129,23 +167,32 @@ const MapPortals=(()=>{
     const t=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));
     return t*t*(3-2*t);
   };
-  const targetWidth=(w,h)=>Math.min(16384,Math.max(w*4.75,h*3.6));
-  function framing(upper,lower) {
+  const fullPitch=.51;
+  function framing(upper,lower,place) {
     const W=sea.clientWidth,H=sea.clientHeight;
     const r=Math.max(54,Math.min(.395*W,.50*(lower-upper-44)));
     const cy=(upper+lower-44)/2-r*.075;
-    return {W,H,r,cy,span:targetWidth(W,H)};
+    const f=Math.max(3.34*r,H*1.25,.6*W);
+    let span=Math.max(W*4.75,H*3.6);
+    if(place?.id==="glass"){
+      // Leave room for the far edge of the tilted chart on tall screens.
+      // This only changes the map under the window, never the scene angle.
+      const top=cy/(Math.cos(fullPitch)-cy*Math.sin(fullPitch)/f);
+      const height=Math.max(top/place.y,(H-cy)/(1-place.y));
+      span=Math.max(span,1.065*height*WorldChart.width/WorldChart.height);
+    }
+    return {W,H,r,cy,f,span:Math.min(WorldChart.width,span)};
   }
   function focus(upper,lower,baseWidth,place=current,keepOffset=false) {
     const {x,y}=place;
-    const frame=framing(upper,lower);
+    const frame=framing(upper,lower,place);
     const w=Math.min(WorldChart.width,frame.span*(keepOffset?camera.zoom:1));
     const scale=keepOffset?frame.r/camera.r:0;
     return {zoom:w/baseWidth,x:(.5-x)*w+(keepOffset?camera.x*scale:0),
       y:(.5-y)*w*WorldChart.height/WorldChart.width+frame.cy-frame.H/2+(keepOffset?camera.y*scale:0)};
   }
   function aim(upper,lower,w,{place,x,y,start=.22,finish=.82}){
-    const {W,H,cy,span}=framing(upper,lower);
+    const {W,H,cy,span}=framing(upper,lower,place);
     const blend=smooth(start,finish,w/span);
     return {
       x:(.5-place.x)*w+(x-W/2)*(1-blend),
@@ -162,13 +209,18 @@ const MapPortals=(()=>{
     bar.hidden=open<=.4 || iris<47;
     if(bar.hidden)return;
     const exit=project(cx+x+iris*.73,cy+y-iris*.72);
-    bar.classList.toggle("compact",iris<91);
-    bar.style.setProperty("--label-size",Math.max(11,iris*.133)+"px");
+    const glass=current.id==="glass";
+    const center=project(cx+x,cy+y);
+    const limit=(delta,amount)=>Math.max(-amount,Math.min(amount,delta));
+    const left=center.x+limit(label.x-center.x,iris*(glass?.15:.28));
+    const top=center.y+limit(label.y-center.y,iris*.46);
+    bar.classList.toggle("compact",iris<(glass?125:91));
+    bar.style.setProperty("--label-size",Math.max(11,iris*(glass?.105:.133))+"px");
     bar.style.opacity=smooth(.4,.7,open)*smooth(47,60,iris);
-    bar.style.left=label.x+"px";
-    bar.style.top=label.y+"px";
-    bar.style.setProperty("--exit-x","calc(50% + "+(exit.x-label.x)+"px)");
-    bar.style.setProperty("--exit-y","calc(50% + "+(exit.y-label.y)+"px)");
+    bar.style.left=left+"px";
+    bar.style.top=top+"px";
+    bar.style.setProperty("--exit-x","calc(50% + "+(exit.x-left)+"px)");
+    bar.style.setProperty("--exit-y","calc(50% + "+(exit.y-top)+"px)");
   }
   function frame(now) {
     raf=0;
@@ -192,8 +244,8 @@ const MapPortals=(()=>{
   reduced.addEventListener("change",schedule);
 
   function update(left,top,w,h,upper,lower,enabled) {
-    const {W,H,r,cy,span}=framing(upper,lower);
-    const zoom=w/span;
+    const {W,H,r,cy,f,span}=framing(upper,lower);
+    let zoom=w/span;
     if(!camera.pitch && !current && (!enabled || zoom<.31))return;
     const cx=W/2;
     let near=0,px=0,py=0,closest=null;
@@ -203,7 +255,11 @@ const MapPortals=(()=>{
         (1-smooth(.60*r,H*.48,Math.abs(dy)));
       if(weight>near){near=weight;closest=p;px=dx;py=dy}
     }
-    const pitch=.51*smooth(.33,.95,zoom)*near;
+    if(closest?.id==="glass")zoom=w/framing(upper,lower,closest).span;
+    // Only zoom tilts the view inside. The map itself can flatten as
+    // the ring closes at the edge of the screen.
+    const tilt=fullPitch*smooth(.33,.95,zoom);
+    const pitch=tilt*near;
     // The view inside grows a little with zoom, while the opening in
     // the chart expands over it. Rolling the wheel back retraces the reveal.
     const open=smooth(.435,.822,zoom)*near;
@@ -217,13 +273,13 @@ const MapPortals=(()=>{
         old.canvas.hidden=old.bar.hidden=true;
         old.button.classList.remove("exploring");
         delete sea.dataset.portal;
-        old.releaseTimer=setTimeout(()=>old.scene.release(),2400);
+        old.resource.releaseTimer=setTimeout(()=>old.scene.release(),2400);
       }
       current=next;
-      if(current)clearTimeout(current.releaseTimer);
+      if(current)clearTimeout(current.resource.releaseTimer);
     }
-    const f=Math.max(3.34*r,H*1.25,.6*W);
-    Object.assign(camera,{cx,cy,r,f,x:px,y:py,zoom,open,rad,iris,pitch,sin:Math.sin(pitch),cos:Math.cos(pitch)});
+    Object.assign(camera,{cx,cy,r,f,x:px,y:py,zoom,open,rad,iris,pitch,
+      scenePitch:.18+tilt,sin:Math.sin(pitch),cos:Math.cos(pitch)});
     sea.style.setProperty("--portal-open",open);
     if(!current)return;
     const anchor=project(cx+px,cy+py);

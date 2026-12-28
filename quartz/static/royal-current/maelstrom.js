@@ -1,5 +1,5 @@
-// An open vortex. Rows on the mesh are actual depths, so when the
-// viewing angle changes the near lip hides or reveals the far wall.
+// The vortex occupies part of a much wider sea below the chart.
+const vortexSize=.99,vortexY=-.61;
 function createMaelstromScene(canvas) {
   "use strict";
   const g=canvas.getContext("2d");
@@ -15,12 +15,8 @@ function createMaelstromScene(canvas) {
   let rim, view, last=0,time=0;
   function layout(camera) {
     rim=portalRim(canvas,camera);
-    // Keep the whole vortex at a fixed inclination. Projecting an
-    // off-center drag through the chart would otherwise turn it slightly
-    // even during a perfectly vertical pan.
-    const angle=.62;
-    view={x:rim.W/2,y:rim.H/2,r:rim.rad,ca:Math.cos(angle),sa:Math.sin(angle)};
-    return rim.labelAt(view.x,view.y+.13*view.r);
+    view=rim.view;
+    return rim.labelAt(...view.project(0,vortexY-.27));
   }
   function draw(now) {
     if(last)time+=Math.min((now-last)*.001,.08);
@@ -43,13 +39,12 @@ function createMaelstromScene(canvas) {
 // Non-WebGL browsers get the same projected funnel and flow, rendered as
 // strips from the bottom up. Nearer strips cover the far side of the drop.
 function paintStormFallback(g,view,t) {
-  const {x,y,r,ca,sa}=view;
+  const r=view.project(0,vortexY)[2]*vortexSize;
   const {sin,cos,log,exp}=Math;
   const tau=2*Math.PI, count=112;
   function point(radius,a,z) {
     const dx=radius*cos(a),dy=radius*sin(a);
-    const h=dy*sa+z*ca,k=r/(1-h/3.8);
-    return [x+dx*k,y+(dy*ca-z*sa-.12)*k];
+    return view.project(dx*vortexSize,vortexY+dy*vortexSize,z*vortexSize);
   }
   function band(radius) {
     const q=radius*radius;
@@ -67,7 +62,7 @@ function paintStormFallback(g,view,t) {
   g.fillStyle="#020710";g.fillRect(0,0,g.canvas.width,g.canvas.height);
   let previous=band(.193),seed=457;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  for(let j=1;j<=92;j++){
+  for(let j=1;j<=113;j++){
     const radius=.193*exp(j*.03),q=radius*radius;
     const z=.046-.056/(q-.026),strength=exp(z*1.36);
     const row=band(radius);
@@ -92,7 +87,7 @@ function paintStormFallback(g,view,t) {
       const len=.07+.22*random();
       g.globalAlpha=strength*light;
       g.strokeStyle=foam>.83?"#cdeaf1":"#65becd";
-      g.lineWidth=.6+random()*r*radius*.026;
+      g.lineWidth=.6+random()*r*Math.min(radius,1.3)*.026;
       g.beginPath();
       const d=z+.012*sin(angle*11+t);
       g.moveTo(...point(radius,angle,d));
@@ -161,12 +156,14 @@ function stormWater(surface){
     }
   `;
   const vertex=common+`
-    uniform vec4 frame;
+    uniform mat4 projection;
+    uniform vec2 vortex;
     out vec3 point;
     const int columns=384;
     void main(){
       float a=tau*float(gl_VertexID%columns)/float(columns);
-      float r=.192+3.01*pow(float(gl_VertexID/columns)/192.,1.52);
+      float k=float(gl_VertexID/columns)/192.;
+      float r=.192+2.62*pow(k,1.58)+5.*pow(k,11.);
       vec2 xy=r*vec2(cos(a),sin(a));
       float q=r*r;
       vec2 skin=chop(xy,q);
@@ -180,9 +177,7 @@ function stormWater(surface){
         z-=.061*exp(-dot(d,d)*367.);
       }
       point=vec3(xy,z);
-      vec3 c=incline(point);
-      float den=1.-c.z/3.8;
-      gl_Position=vec4(vec2(c.x,-c.y+.12)*frame.z+frame.xy*den,-c.z*.19,den);
+      gl_Position=projection*vec4(vortex.x*point+vec3(0.,vortex.y,0.),1.);
     }
   `;
   const fragment=common+`
@@ -263,6 +258,16 @@ function stormWater(surface){
       water+=vec3(.61,.83,.88)*streak*exp(-depth*1.27)*.60;
       float haze=exp(-3.*depth)*sky*(.28+.36*noise(skin*8.+t*.31));
       water=mix(water,vec3(.64,.75,.79),haze*.46);
+      // Beyond the breaking lip, longer ocean swells let the eye
+      // follow the sweep in from open water.
+      float outside=smoothstep(.99,1.66,r+.15*(roll-.5));
+      float swellLight=.29*roll+.14*ripples+.52*gust+.16*fizz;
+      vec3 sea=mix(vec3(.008,.058,.129),vec3(.12,.365,.477),swellLight);
+      sea+=vec3(.33,.46,.50)*(.19*glare+.38*sky+.43*smoothstep(.65,.86,swellLight));
+      sea+=vec3(.52,.75,.74)*smoothstep(.65,.86,salt+.12*roll);
+      float outerCurl=sin(5.*a-12.*log(r+.09)+1.55*n3+1.9*roll+.51*t);
+      sea+=vec3(.28,.46,.51)*smoothstep(.37,1.,outerCurl)*(.25+.71*f)*exp(-.46*r);
+      water=mix(water,sea,.69*outside);
       color=vec4(water,1.);
     }
   `;
@@ -279,7 +284,8 @@ function stormWater(surface){
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniform=name=>gl.getUniformLocation(program,name);
-  const pose=uniform("pose"),frame=uniform("frame"),clock=uniform("t");
+  const pose=uniform("pose"),projection=uniform("projection"),clock=uniform("t");
+  gl.uniform2f(uniform("vortex"),vortexSize,vortexY);
   const columns=384,rows=192;
   const indices=new Uint32Array(columns*rows*6);
   for(let j=0,k=0;j<rows;j++)for(let i=0;i<columns;i++){
@@ -303,8 +309,8 @@ function stormWater(surface){
     if(surface.width!==size)surface.width=surface.height=size;
     gl.viewport(0,0,size,size);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.uniform2f(pose,view.ca,view.sa);
-    gl.uniform4f(frame,view.x*2/rim.W-1,1-view.y*2/rim.H,view.r*2/rim.W,0);
+    gl.uniform2f(pose,view.cs,view.ss);
+    gl.uniformMatrix4fv(projection,false,view.matrix);
     gl.uniform1f(clock,t);
     gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);
     return true;

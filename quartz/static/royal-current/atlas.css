@@ -148,6 +148,9 @@ button.landmark.exploring, .marker.behind-portal { visibility: hidden }
 }
 #iceGiantTeeth span { position: absolute; left: var(--ice-x,60%); top: var(--ice-y,38%); translate: -50% -50% }
 #maelstrom { width: max(20%,180px); height: max(24%,120px) }
+#glassNorth, #glassSouth { width: max(16%,145px); height: max(19%,86px) }
+#glassWiki { letter-spacing: .044em }
+#glassBar.compact a { width: 8.5em }
 #orbitingCoral { width: max(12%,146px); height: max(16%,108px) }
 .landmark span {
   pointer-events: none; white-space: nowrap; display: inline-flex; align-items: center;
@@ -171,6 +174,7 @@ button.landmark.exploring, .marker.behind-portal { visibility: hidden }
 @media (pointer: coarse), (max-width: 640px) {
   #landmarks .landmark { min-width: 44px; min-height: 44px; width: 11%; height: 16% }
   #landmarks #maelstrom { width: 19%; height: 23% }
+  #landmarks :is(#glassNorth,#glassSouth) { width: 16%; height: 17% }
   #landmarks #redSea { width: 22%; height: 17% }
   .landmark span { font-size: 15px; letter-spacing: .02em }
 }

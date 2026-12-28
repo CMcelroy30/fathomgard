@@ -143,19 +143,21 @@
     });
   }
   for(const place of portals.places) {
-    const wiki=place.bar.querySelector("a");
-    wiki.href=wikiBase+"geography/"+place.slug+".html";
-    wiki.addEventListener("click",event=>{
-      if(event.detail && landmarkPress?.moved)event.preventDefault();
-      landmarkPress=null;
-    });
     place.button.onclick=event=>{
       const moved=landmarkPress?.moved;
       landmarkPress=null;
       if(event.detail && moved)return;
       flyPortal(place,true,event.detail===0);
     };
-    place.close.onclick=event=>flyPortal(place,false,event.detail===0);
+    // Glasswater has two entrances but only one link and close control.
+    if(place.close.onclick)continue;
+    const wiki=place.bar.querySelector("a");
+    wiki.href=wikiBase+"geography/"+place.slug+".html";
+    wiki.addEventListener("click",event=>{
+      if(event.detail && landmarkPress?.moved)event.preventDefault();
+      landmarkPress=null;
+    });
+    place.close.onclick=event=>flyPortal(portals.active||place,false,event.detail===0);
   }
   // The ice extends across almost the entire chart. At close zoom the middle
   // of that band can be off screen, so label the stretch under the pointer.
@@ -496,6 +498,11 @@
       for (const ship of ships) constrain(ship);
     }
     const labels = [];
+    // Keep the center of a landmark tappable when a ship sails past it.
+    // The ship itself still takes priority, as it does over the rest of the map.
+    const entrances = byId("showPlaces").checked && !portals.active
+      ? portals.places.map(p=>portals.project(view.left+width*view.scale*p.x,view.top+height*view.scaleY*p.y))
+      : [];
     for (const ship of ships) {
       const x = ship.sx, y = ship.sy;
       ship.node.classList.toggle("behind-portal",!ship.offscreen && portals.covers(x,y));
@@ -509,6 +516,7 @@
       ship.tag.style.marginLeft=labelX===x ? "" : (labelX-x)+"px";
       const fits = center => center > upper-6 && center < lower && !portals.covers(labelX,center) &&
         labelX >= half && labelX <= widthPx-half &&
+        !entrances.some(p=>Math.abs(p.x-labelX)<half+10 && Math.abs(p.y-center)<20) &&
         !(labelX+half>zoom.left && center>zoom.top-12 && center<zoom.bottom+12) &&
         !ships.some(other => other !== ship && Math.abs(other.sx-labelX) < half+margin &&
           Math.abs(other.sy-center) < margin+10) &&
@@ -592,6 +600,7 @@
     else if (view.zoom===minZoom) view.zoom=overviewZoom;
     if (previousView?.autoZoom) previousView.zoom=openingZoom;
     else if (previousView?.zoom===minZoom) previousView.zoom=overviewZoom;
+    if (portalReturn?.zoom===minZoom) portalReturn.zoom=overviewZoom;
     minZoom=overviewZoom;
     const limit=maxZoom();
     view.zoom=clamp(view.zoom,minZoom,limit);
@@ -695,9 +704,10 @@
       const {enter,keyboard,from,dest}=m.flight;
       const blend=ease(clamp(enter?t/.63:(t-.37)/.63,0,1));
       view.autoZoom=t===1 && !!dest.autoZoom;
-      view.zoom=from.zoom+(dest.zoom-from.zoom)*ease(t);
+      // Land exactly at the saved zoom so the overview limit still matches.
+      view.zoom=t===1?dest.zoom:from.zoom+(dest.zoom-from.zoom)*ease(t);
       for(const key of ["x","y"]) {
-        view[key]=view.zoom*((1-blend)*from[key]/from.zoom+blend*dest[key]/dest.zoom);
+        view[key]=t===1?dest[key]:view.zoom*((1-blend)*from[key]/from.zoom+blend*dest[key]/dest.zoom);
       }
       fit();
       if(t<1)zoomFrame=requestAnimationFrame(zoomTick);
@@ -955,8 +965,15 @@
     if(place)flyPortal(place,true);
   }
   const resize=new ResizeObserver(()=>{
-    if(portals.active && !pinned && !zoomMotion) {
-      Object.assign(view,portals.focus(header.offsetTop+header.offsetHeight+10,footer.offsetTop-10,fittedWidth(),portals.active,true));
+    const top=header.offsetTop+header.offsetHeight+10,bottom=footer.offsetTop-10;
+    if(zoomMotion?.flight?.enter){
+      // A phone may turn while the ring is still opening. Aim the rest of
+      // the flight at the new viewport, even before the scene is visible.
+      const flight=zoomMotion.flight;
+      flight.dest=portals.focus(top,bottom,fittedWidth(),flight.place);
+      zoomMotion.to=flight.dest.zoom;
+    }else if(portals.active && !pinned && !zoomMotion) {
+      Object.assign(view,portals.focus(top,bottom,fittedWidth(),portals.active,true));
     }
     fit();
   });

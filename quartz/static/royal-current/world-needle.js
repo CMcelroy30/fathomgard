@@ -26,11 +26,7 @@ function createNeedleScene(canvas, ready) {
     return gradient;
   }
 
-  // Local coordinates run east, south and up. The sea is recessed
-  // below a second, independently pitched plane fixed to the chart.
-  let W,H,DPR,R,cx,cy,f,ca,sa,cs,ss,ox,oy,rad,iris,depth,horizon;
-
-  let rim;
+  let W,H,DPR,R,iris,project,rim;
   // Preserve the seed of the original miniature after its star field.
   for(let i=0;i<1400;i++)random();
   const noiseTable=Float32Array.from({length:65536},random);
@@ -38,10 +34,6 @@ function createNeedleScene(canvas, ready) {
   function noise(x,y){
     const i=floor(x),j=floor(y),dx=ease(0,1,x-i),dy=ease(0,1,y-j);
     return lerp(lerp(randAt(i,j),randAt(i+1,j),dx),lerp(randAt(i,j+1),randAt(i+1,j+1),dx),dy);
-  }
-  function project(x,y,z=0){
-    const k=f/(f-oy*sa+rad*(depth-y*ss-z*cs));
-    return [cx+(ox+rad*x)*k,cy+(oy*ca+rad*(horizon+y*cs-z*ss))*k,k*rad];
   }
 
   // Pumice faces and ledges. Use the same ridges at successive
@@ -120,7 +112,7 @@ function createNeedleScene(canvas, ready) {
     for(const m of models) {
       if ((m.y<-.32)!==back)continue;
       const projected=project(m.x,m.y,m.h*.5);
-      if(abs(projected[0]-cx-ox)>R*1.75+m.r*projected[2])continue;
+      if(abs(projected[0]-W/2)>R*1.75+m.r*projected[2])continue;
       for(let i=0;i<m.verts.length;i++)m.screen[i]=project(...m.verts[i]);
       for(const mesh of m.faces) {
         const a=m.screen[mesh.u], b=m.screen[mesh.v], c=m.screen[mesh.w];
@@ -203,13 +195,9 @@ function createNeedleScene(canvas, ready) {
     if(left>=right)return;
     const stride=1/DPR;
     for(let row=top;row<bot;row+=stride){
-      const q=(row-cy)/f;
-      const y=(q*(f-oy*sa+rad*depth)-oy*ca-rad*horizon)/(rad*(cs+q*ss));
-      const k=(f-oy*sa+rad*(depth-y*ss))/f;
-      const sx=((left-cx)*k-ox)/rad;
-      const width=(right-left)*k/rad;
-      const dy=k*stride/rad/(cs+q*ss);
-      g.drawImage(water,(5+sx)*texels,(7+y)*texels,width*texels,max(1,dy*texels),left,row,right-left,stride+.15);
+      const [sx,y,scale,dy]=rim.view.waterAt(left,row);
+      const width=(right-left)*scale;
+      g.drawImage(water,(5+sx)*texels,(7+y)*texels,width*texels,max(1,dy*stride*texels),left,row,right-left,stride+.15);
     }
   }
   const glints=Array.from({length:480},()=>[random()*5-2.5,random()*5.5-3.8,random()*tau,random()*.043+.006]);
@@ -313,14 +301,9 @@ function createNeedleScene(canvas, ready) {
 
   function layout(camera) {
     R=camera.r;
-    f=3.34*R;
     rim=portalRim(canvas,camera,layers);
-    ({W,H,DPR,cx,cy,iris}=rim);
-    ca=camera.cos; sa=camera.sin;
-    cs=cos(.18+camera.pitch); ss=sin(.18+camera.pitch);
-    ox=camera.x; oy=camera.y;
-    rad=rim.rad;
-    depth=2.46; horizon=.506;
+    ({W,H,DPR,iris}=rim);
+    project=rim.view.project;
     paintSea(prepare(layers[0]));
     rocks(prepare(layers[1]),true);
     rocks(prepare(layers[2]),false);

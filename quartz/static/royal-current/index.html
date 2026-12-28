@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=reef1">
+  <link rel="stylesheet" href="atlas.css?v=aerial1">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -18,11 +18,12 @@
   <script defer src="timeline.js?v=brass1"></script>
   <script defer src="chart.js?v=16k"></script>
   <script defer src="astral.js?v=astral1"></script>
-  <script defer src="world-needle.js?v=reef1"></script>
-  <script defer src="maelstrom.js?v=reef1"></script>
-  <script defer src="orbiting-coral.js?v=reef1"></script>
-  <script defer src="portals.js?v=reef1"></script>
-  <script defer src="atlas.js?v=reef1"></script>
+  <script defer src="world-needle.js?v=aerial1"></script>
+  <script defer src="maelstrom.js?v=aerial1"></script>
+  <script defer src="orbiting-coral.js?v=aerial1"></script>
+  <script defer src="glasswater.js?v=aerial1"></script>
+  <script defer src="portals.js?v=aerial1"></script>
+  <script defer src="atlas.js?v=aerial1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -96,6 +97,8 @@
           <button class="landmark" id="worldNeedle" type="button" aria-label="Explore the World Needle" aria-controls="needleScene"><span>The World Needle</span></button>
           <button class="landmark" id="maelstrom" type="button" aria-label="Explore the Maelstrom" aria-controls="maelstromScene"><span>The Maelstrom</span></button>
           <button class="landmark" id="orbitingCoral" type="button" aria-label="Explore Orbiting Coral" aria-controls="coralScene"><span>Orbiting Coral</span></button>
+          <button class="landmark" id="glassNorth" type="button" aria-label="Explore the northern Glasswater Expanse" aria-controls="glassScene"><span>Glasswater Expanse</span></button>
+          <button class="landmark" id="glassSouth" type="button" aria-label="Explore the southern Glasswater Expanse" aria-controls="glassScene"><span>Glasswater Expanse</span></button>
           <a class="landmark" id="iceGiantTeeth" href="../../geography/ice-giant-teeth.html" target="_blank" rel="noopener" draggable="false">
             <span>Ice Giant Teeth <svg aria-hidden="true"><use href="#link"/></svg></span>
           </a>
@@ -120,6 +123,7 @@
       <canvas id="needleScene" class="portal-scene" role="img" aria-label="The World Needle rises through a ring of clouds. Gulls circle the peak and sailboats pass among the Keelspires." hidden></canvas>
       <canvas id="maelstromScene" class="portal-scene" role="img" aria-label="Storm-tossed water and white foam spiral into the Maelstrom." hidden></canvas>
       <canvas id="coralScene" class="portal-scene" role="img" aria-label="Coral islands break the waves. Smaller reefs orbit below, fading into the depths." hidden></canvas>
+      <canvas id="glassScene" class="portal-scene" role="img" aria-label="Thin columns of petrified lightning rise beyond the rim, reflected in the calm water of the Glasswater Expanse." hidden></canvas>
       <div id="markers"></div>
       <div id="needleBar" class="portal-bar" hidden>
         <a id="needleWiki" draggable="false" target="_blank" rel="noopener" aria-label="The World Needle · Open wiki page in a new tab">The World Needle <svg aria-hidden="true"><use href="#link"/></svg></a>
@@ -132,6 +136,10 @@
       <div id="coralBar" class="portal-bar" hidden>
         <a id="coralWiki" draggable="false" target="_blank" rel="noopener" aria-label="Orbiting Coral · Open wiki page in a new tab">Orbiting Coral <svg aria-hidden="true"><use href="#link"/></svg></a>
         <button type="button" id="closeCoral" aria-label="Close the Orbiting Coral portal" title="Return to the map"><svg><use href="#exit"/></svg></button>
+      </div>
+      <div id="glassBar" class="portal-bar" hidden>
+        <a id="glassWiki" draggable="false" target="_blank" rel="noopener" aria-label="Glasswater Expanse · Open wiki page in a new tab">Glasswater Expanse <svg aria-hidden="true"><use href="#link"/></svg></a>
+        <button type="button" id="closeGlass" aria-label="Close the Glasswater Expanse portal" title="Return to the map"><svg><use href="#exit"/></svg></button>
       </div>
       <article id="seaNote" class="panel" hidden>
         <button class="close" aria-label="Dismiss conditions" id="closeNote"><svg><use href="#exit"/></svg></button>
