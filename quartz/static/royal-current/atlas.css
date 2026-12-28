@@ -156,14 +156,18 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
   display: grid; grid-template: 100% / 100%; place-items: center; z-index: 1; text-decoration: none; will-change: transform;
   -webkit-tap-highlight-color: transparent;
 }
-/* The 240 × 408 hull has a 199px socket centred on (117, 241).
-   The socket and the upright crest share the marker's centre at any scale. */
+/* The bow, narrow rim and stern rotate together behind the upright crest. */
 .hull {
-  position: absolute; width: calc(var(--pin) * 1.06); aspect-ratio: 240 / 408;
-  left: 50%; top: 50%; translate: -48.75% -59.07%; transform-origin: 48.75% 59.07%;
+  position: absolute; width: var(--pin); height: calc(var(--pin) * 2);
+  left: 50%; top: 50%; translate: -50% -50%; pointer-events: none;
   transform: rotate(var(--heading)); transition: scale .15s;
-  background: url("assets/brass-hull.webp") center / 100% 100% no-repeat;
-  filter: drop-shadow(0 0 1px #061922) drop-shadow(0 2px 2px #061922);
+  background: url("assets/brass-heading.svg") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 1px 1px #031820) drop-shadow(0 0 1px #061922);
+}
+/* The projecting tips are clickable. Clear corners leave the chart usable. */
+.hull::before {
+  content: ""; position: absolute; inset: 0; pointer-events: auto;
+  clip-path: polygon(42% 0,58% 0,87% 16%,87% 89%,13% 89%,13% 16%);
 }
 .marker.active :is(.hull,.coin) { scale: 1.17 }
 .marker.active .hull { filter: drop-shadow(0 1px 2px #061922) drop-shadow(0 0 6px #ffdb85bb) }
@@ -172,8 +176,7 @@ main, #sea { position: absolute; inset: 0; overflow: hidden }
   position: relative; display: grid; place-items: center; width: var(--pin); height: var(--pin);
   transition: scale .15s;
 }
-/* Keep the layout and hit area intact. The visible face is 1.06 × 199/240
-   of a pin, with its coloured bezel fully inside the brass lip. */
+/* The 44-unit radius leaves a slim brass edge around the coloured bezel. */
 .coin::before {
   content: ""; position: absolute; inset: 6%; border-radius: 50%;
   background: radial-gradient(ellipse at 40% 18%,color-mix(in srgb,var(--route) 28%,#1a343b),#0c2028 85%);
