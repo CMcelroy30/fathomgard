@@ -26,7 +26,7 @@
   const footer = document.querySelector("footer");
   const roster=byId("roster");
   const zoomTools=document.querySelector(".zoom");
-  const mapOverlays = [header,footer,byId("markers"),card,roster,byId("seaNote"),byId("credit"),ink];
+  const mapOverlays = [header,footer,byId("markers"),card,roster,byId("seaNote"),byId("credit"),byId("skyClip"),ink];
   let overlayFade=0;
   const svg = (type, attrs) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", type);
@@ -78,21 +78,24 @@
   const percentage=n=>n===0 ? "0%" : Math.max(1,Math.round(n*100))+"%";
   const sourceDate=new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
   const dateLabel=iso=>sourceDate.format(new Date(iso));
-  const layers=SeaView.create({environment,clock,svg,dateLabel,select:selectField,preview});
+  const layers=SeaView.create({environment,clock,svg,dateLabel,select:selectField,preview,view});
   function selectField(id) {
     const close=layers.active===id;
     dismiss();
     closeRoster();
     if (!close) {
       layers.choose(id);
-      layers.draw(elapsed,view.scale);
+      layers.draw(elapsed);
+      if(layers.tracking && portals.active)transitionFocus();
     }
   }
   byId("closeNote").onclick=dismiss;
   function updateLayers() {
     byId("credit").hidden=byId("weatherInfo").hidden=!showWeather.checked;
     byId("fishInfo").hidden=!showFish.checked;
-    layers.draw(elapsed,view.scale);
+    const wasTracking=layers.tracking;
+    layers.draw(elapsed);
+    if(wasTracking && !layers.tracking)transitionFocus();
     if (ships[0].pos) placeMarkers();
   }
   for (const input of [showWeather,showFish]) input.onchange=updateLayers;
@@ -205,30 +208,32 @@
     const speed=percentage(p.rate);
     byId("pace").textContent=speed;
     card.style.setProperty("--pace",speed);
+    card.classList.toggle("boosted",p.rate>=1.005);
 
-    // Use the voyage's actual multipliers. Traffic and fishing act on the
-    // speed remaining after the previous effects, so losses don't add up.
+    // Each percentage applies to the speed after the preceding effects.
     const list=byId("reasons");
     let count=0;
-    function reduction(label,factor) {
-      if (factor>=1) return;
+    function modifier(label,factor) {
+      if (factor===1) return;
       let row=list.children[count++];
       if (!row) {
         row=document.createElement("li");
         row.append(document.createElement("span"),document.createElement("strong"));
         list.append(row);
       }
-      const loss=Math.round((1-factor)*100);
-      const value=loss ? "−"+loss+"%" : "<1%";
+      const amount=Math.round(Math.abs(1-factor)*100);
+      const value=(factor>1 ? "+" : "−")+(amount || "<1")+"%";
+      row.classList.toggle("gain",factor>1);
       if (row.firstChild.textContent!==label) row.firstChild.textContent=label;
       if (row.lastChild.textContent!==value) row.lastChild.textContent=value;
     }
-    if (p.zone.kind==="Calm") reduction("Calm water",p.zone.factor);
-    if (p.zone.kind==="Kelp") reduction("Drifting kelp",p.zone.factor);
+    if (p.zone.kind==="Calm") modifier("Calm water",p.zone.factor);
+    if (p.zone.kind==="Kelp") modifier("Drifting kelp",p.zone.factor);
     const weather=p.weather;
-    if (weather) reduction([weather.label,weather.name].filter(Boolean).join(" "),weather.factor);
-    if (p.fishing) reduction("Fishing",p.free/(weather?.factor ?? 1));
-    if (p.yieldTo) reduction((p.buffered ? "Easing behind " : "Yielding to ")+p.yieldTo,p.drive/p.free);
+    if (weather?.kind==="gale") modifier(weather.factor>1 ? "Gale · Tailwind" : "Gale · Headwind",weather.factor);
+    else if (weather) modifier([weather.label,weather.name].filter(Boolean).join(" "),weather.factor);
+    if (p.fishing) modifier("Fishing",p.free/(weather?.factor ?? 1));
+    if (p.yieldTo) modifier((p.buffered ? "Easing behind " : "Yielding to ")+p.yieldTo,p.drive/p.free);
     while (list.children.length>count) list.lastChild.remove();
   }
   function locateCard() {
@@ -267,7 +272,8 @@
       }
       for (const area of [showWeather.checked && selected.pos.weather,showFish.checked && selected.pos.haul?.school]) {
         if (!area) continue;
-        const {x:wx,y:wy}=portals.project(view.left+area.x*view.scale,view.top+area.y*view.scaleY);
+        const point=layers.symbolPoint(area);
+        const {x:wx,y:wy}=portals.project(view.left+point.x*view.scale,view.top+point.y*view.scaleY);
         if (wx>x-25 && wx<x+w+25 && wy>y-25 && wy<y+h+25) cost+=2200;
       }
       return {x,y,cost};
@@ -339,6 +345,7 @@
   }
   function dismiss({switching=false}={}) {
     const wasFollowing = pinned;
+    const wasTracking=layers.tracking;
     if (layers.active) layers.choose(null);
     selected?.node.classList.remove("active");
     selected?.node.setAttribute("aria-pressed","false");
@@ -349,7 +356,7 @@
     byId("highlight").replaceChildren();
     if (wasFollowing && !switching && !reduceMotion.matches) fadeCard();
     else if (switching || !card.classList.contains("departing")) clearCard();
-    if (wasFollowing) {
+    if (wasFollowing || wasTracking) {
       // Release the camera exactly where the ship and the player's zoom left it.
       stopZoom();
       focusMove=null;
@@ -534,6 +541,7 @@
       for (const ship of ships) constrain(ship);
     }
     const labels = [];
+    const symbols=layers.symbols.map(p=>portals.project(view.left+p.x*view.scale,view.top+p.y*view.scaleY));
     // Keep the center of a landmark tappable when a ship sails past it.
     // The ship itself still takes priority, as it does over the rest of the map.
     const entrances = !portals.active
@@ -566,7 +574,9 @@
       );
       const gap=margin+10;
       const below=clearance(1);
-      const above=!fits(y+gap+below);
+      const overlapsSymbol=center=>symbols.some(p=>Math.abs(p.x-labelX)<half+13 && Math.abs(p.y-center)<21);
+      const above=!fits(y+gap+below) || (overlapsSymbol(y+gap+below) &&
+        fits(y-gap-clearance(-1)) && !overlapsSymbol(y-gap-clearance(-1)));
       const extra=above ? clearance(-1) : below;
       ship.node.style.setProperty("--tag-gap",extra+"px");
       const center=above ? y-gap-extra : y+gap+extra;
@@ -588,10 +598,7 @@
         if (right>zoom.left && y<zoom.bottom && y+height>zoom.top) return false;
         return !ships.some(({sx,sy}) => sx>=left-40 && sx<=right+40 &&
             sy>=y-margin-20 && sy<=y+height+margin) &&
-          !layers.symbols.some(p=>{
-            const {x:sx,y:sy}=portals.project(view.left+p.x*view.scale,view.top+p.y*view.scaleY);
-            return sx>=left-20 && sx<=right+20 && sy>=y-20 && sy<=y+height+20;
-          });
+          !symbols.some(p=>p.x>=left-20 && p.x<=right+20 && p.y>=y-20 && p.y<=y+height+20);
       });
       label.style.opacity=shift===undefined ? 0 : 1;
       if (shift) label.setAttribute("transform","translate(0 "+shift/view.scaleY+")");
@@ -624,6 +631,7 @@
   function fit(keepOffset=false) {
     upper=header.offsetTop+header.offsetHeight+10;
     lower=footer.offsetTop-10;
+    view.centerY=(upper+lower)/2;
     const baseWidth=fittedWidth();
     // Keep the painting between navigation and calendar across orientation
     // changes and as the timeline folds away.
@@ -674,7 +682,8 @@
     ink.style.width = world.style.width = w+"px";
     ink.style.height = world.style.height = h+"px";
     const wasOpen=portals.active;
-    portals.update(view.left,view.top,w,h,upper,lower,!pinned,zoomMotion?.flight,portalAim,portalTransition);
+    // Keep the water visible when examining a school alongside a landmark.
+    portals.update(view.left,view.top,w,h,upper,lower,!pinned && !layers.tracking,zoomMotion?.flight,portalAim,portalTransition);
     if(overlayFade!==portals.immersion){
       overlayFade=portals.immersion;
       // Keep the timeline's layout and clock intact. Let drags and pinches
@@ -696,7 +705,7 @@
     byId("zoomOut").disabled = view.zoom<=minZoom;
     sea.classList.toggle("zoomed",view.zoom>1);
     ink.style.setProperty("--place-size",clamp(15*view.scale,10,22)/view.scale+"px");
-    layers.draw(elapsed,view.scale);
+    layers.draw(elapsed);
     placeMarkers();
     locateCard();
   }
@@ -906,7 +915,7 @@
     // before leaving follow mode so the gesture can zoom around the ship.
     if (landmark) {
       waterTap=null;
-    } else if (overlayFade>.9 || (pinned && event.pointerType==="touch")) {
+    } else if (overlayFade>.9 || layers.tracking || (pinned && event.pointerType==="touch")) {
       waterTap=pointers.size ? null : {id:event.pointerId,x:event.clientX,y:event.clientY};
     } else {
       dismiss();
@@ -963,7 +972,7 @@
     pointers.delete(event.pointerId);
     portalAim=null;
     if(event.type==="pointerup" && waterTap?.id===event.pointerId){
-      if(pinned)dismiss();
+      if(pinned || layers.tracking)dismiss();
       else if(overlayFade>.9)revealZoomTools();
     }
     waterTap=null;
@@ -1012,7 +1021,7 @@
       fit();
       return;
     }
-    layers.draw(days,view.scale);
+    layers.draw(days);
     placeMarkers();
     if (selected) {
       if (compactScreen.matches) {

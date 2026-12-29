@@ -24,6 +24,15 @@
     return d+" Z";
   }
 
+  function sailingWind(p,gale) {
+    // Passage tangents always point bow-first, including while rewinding.
+    // One shared gale can help and hinder different ships on the same watch.
+    const {vx,vy,galeBoost}=gale;
+    const speed=Math.hypot(vx,vy)*Math.hypot(p.dx,p.dy);
+    const alignment=speed ? (vx*p.dx+vy*p.dy)/speed : 0;
+    return {...gale,factor:1+galeBoost*Math.max(-1,Math.min(1,alignment))};
+  }
+
   function catchAt(p,shoals,ship) {
     let best=null;
     for (const school of shoals) {
@@ -51,9 +60,18 @@
         return {...sky,shoals:choice.fish ? fishAt(t) : []};
       },
       effects(p,sea,ship) {
-        let strongest=null;
+        let strongest=null,gale=null;
         for (const area of sea.areas) {
-          if ((!strongest || area.factor<strongest.factor) && inside(p,area)) strongest=area;
+          if (!inside(p,area)) continue;
+          if (area.kind==="gale") {
+            if (!gale || area.galeBoost>gale.galeBoost) gale=area;
+          } else if (!strongest || area.factor<strongest.factor) strongest=area;
+        }
+        // Keep the existing single-weather rule. A following wind can't
+        // override a more restrictive front or restart a halted city.
+        if (gale) {
+          const wind=sailingWind(p,gale);
+          if (!strongest || wind.factor<strongest.factor) strongest=wind;
         }
         for (const storm of sea.storms) {
           if (inside(p,storm) && (!strongest || storm.factor<=strongest.factor)) strongest=storm;

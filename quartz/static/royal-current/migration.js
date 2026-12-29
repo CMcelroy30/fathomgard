@@ -41,6 +41,15 @@
       start:[856,49],end:[988,611],depart:23,leave:173,pace:7.1,
       outbound:[[949,61],[1044,118],[1095,230],[1115,342],[1104,476],[1085,563]],
       back:[[1051,598],[1094,532],[1096,429],[1092,339],[1085,236],[1042,141],[963,80]]
+    },
+    {
+      id:"riptide",label:"Riptide school",home:"Western Keelspires",away:"Eastern Keelspires · K3",
+      start:[439,318],end:[828,324],goalSpread:[4,3],depart:21,leave:188,pace:5,rx:39,ry:26,
+      // Oppose the Royal Current on both legs. Climb into North Pass
+      // from the western spires, spawn in K3, then fight back through
+      // South Pass to feed. The core of the Maelstrom stays to starboard.
+      outbound:[[458,259],[489,221],[544,215],[612,211],[673,218],[744,238],[782,261]],
+      back:[[824,394],[755,408],[701,425],[651,438],[595,428],[531,425],[490,408],[453,376]]
     }
   ];
   const clamp=t=>Math.min(1,Math.max(0,t));
@@ -106,7 +115,9 @@
       const depart=s.depart+jitter(7), leave=s.leave+jitter(8);
       const fork=s.returns ? s.returns[Math.floor(roll()*s.returns.length)] : [];
       const waypoints=list=>list.map(([x,y])=>[x+jitter(13),y+jitter(12)]);
-      const goal=[s.end[0]+jitter(13),s.end[1]+jitter(6)];
+      // K3 is a narrow nursery. Leave room to mill around it clear of rock.
+      const [spreadX,spreadY]=s.goalSpread || [13,6];
+      const goal=[s.end[0]+jitter(spreadX),s.end[1]+jitter(spreadY)];
       const outward=[...waypoints(s.outbound),goal];
       const inward=[...waypoints([...s.back,...fork,...(s.finish||[])]),s.start];
       const pace=s.pace*(1+jitter(.04));
@@ -153,7 +164,7 @@
       // A school turns over several days as its leaders and stragglers
       // round a waypoint. Smooth the actual encounter center, too. Taper at
       // the quiet ends so the absolute-time foraging path joins exactly.
-      return samples.map((p,i)=>{
+      const path=samples.map((p,i)=>{
         const reach=Math.min(10,i,samples.length-1-i);
         let x=0,y=0;
         for (let j=-reach;j<=reach;j++) {
@@ -163,6 +174,21 @@
         }
         return {...p,x:x/(reach+1)**2,y:y/(reach+1)**2};
       });
+      // Take the heading from the actual smoothed path. At New Year the
+      // school is foraging at home, so the same local tangent applies at
+      // the end of one year's track and the beginning of the next.
+      for (let i=0;i<path.length;i++) {
+        const p=path[i];
+        if (i===0 || i===path.length-1) {
+          const t=year*days+i/steps, phase=1.65*index;
+          p.dx=10*.121*Math.cos(t*.121+phase)-4*.243*Math.sin(t*.243-phase);
+          p.dy=7*.149*Math.cos(t*.149-phase)+4*.283*Math.cos(t*.283+phase);
+        } else {
+          p.dx=path[i+1].x-path[i-1].x;
+          p.dy=path[i+1].y-path[i-1].y;
+        }
+      }
+      return path;
     }
     function at(t) {
       const year=Math.floor(t/days);
@@ -175,7 +201,8 @@
       return cache.get(year).map((samples,k)=>{
         const a=samples[i], b=samples[i+1], s=schools[k];
         return {id:s.id,label:s.label,stage:a.stage,destination:a.destination,
-          offshore:!!s.offshore,rx:s.offshore?51:37,ry:s.offshore?33:24,
+          offshore:!!s.offshore,rx:s.rx??(s.offshore?51:37),ry:s.ry??(s.offshore?33:24),
+          heading:Math.atan2(mix(a.dy,b.dy,f),mix(a.dx,b.dx,f)),
           x:mix(a.x,b.x,f),y:mix(a.y,b.y,f),flow:mix(a.flow,b.flow,f),kelp:mix(a.kelp,b.kelp,f)};
       });
     }

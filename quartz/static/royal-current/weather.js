@@ -69,7 +69,8 @@
   }
 
   // Only some wet readings begin a system. A violent event is always
-  // eligible. The cutoffs describe the slowest pace at the mature stage.
+  // eligible. Pace also sets size and renewal priority. For gales it is
+  // only a severity rank, since the sailing effect depends on heading.
   function signal(lat,rain,wind,temp) {
     if (Math.abs(lat)>=40 && temp<=0 && rain>=1 && wind>=30) {
       return {kind:"frost",label:"Frost storm",pace:wind>=70 ? 0 : .45,
@@ -115,13 +116,20 @@
     const u=age/duration, dt=age-duration/2;
     const strength=smooth(u/cell.grow)*smooth((1-u)/cell.fade);
     const phase=cell.phase+dt*.8;
+    // The saved readings have no wind bearings. Use the tangent to this
+    // front's curved track for both the moving streaks and the sails.
+    const vx=cell.vx, vy=cell.vy+cell.bend*Math.PI/duration*Math.cos(u*Math.PI);
+    const gale=kind==="gale";
+    // Keep the long axis facing east. The renderer reverses flow for vx<0.
+    const angle=gale ? Math.atan(vy/vx) : cell.angle+.2*Math.sin(phase);
     return {id,station,kind,label,rain,wind,temp,sourceDate,duration,age,strength,phase,
-      angle:cell.angle+.2*Math.sin(phase),vx:cell.vx,
-      x:cell.x+dt*cell.vx,
+      angle,vx,vy,
+      x:cell.x+dt*vx,
       y:cell.y+dt*cell.vy+cell.bend*(Math.sin(u*Math.PI)-1),
       rx:cell.width*strength*(1+.05*Math.sin(phase)),
       ry:cell.height*strength*(1-.07*Math.sin(phase)),
-      factor:1-(1-cell.pace)*strength};
+      galeBoost:gale ? (.15+.20*smooth((wind-62)/28))*strength : 0,
+      factor:gale ? 1 : 1-(1-cell.pace)*strength};
   }
 
   function create(clock,pack,tracks=[]) {

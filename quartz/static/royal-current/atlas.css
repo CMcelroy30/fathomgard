@@ -302,10 +302,12 @@ h2 { font: 23px/1.2 var(--serif); letter-spacing: .02em }
 .pace strong, #reasons strong { font-variant-numeric: tabular-nums; white-space: nowrap }
 .pace strong { font-size: 16px; color: var(--cream) }
 .gauge { height: 3px; background: #425760; margin-top: 4px; border-radius: 3px }
-.gauge i { display: block; background: var(--tint); height: 100%; width: var(--pace); border-radius: inherit }
+.gauge i { display: block; background: var(--tint); height: 100%; width: min(100%,var(--pace)); border-radius: inherit }
 #reasons { list-style: none; margin: 11px 0 0; padding: 9px 0 0; border-top: 1px solid #dec6923d; color: #d8e5df; font-size: 13px }
 #reasons li + li { margin-top: 4px }
 #reasons strong { color: #ffdb9c; font-weight: 500 }
+#reasons .gain strong, #details.boosted #pace { color: #9debd0 }
+#details.boosted .gauge i { background: #9debd0 }
 #wiki {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   margin-top: 12px; min-height: 40px; padding: 5px 10px;
@@ -447,19 +449,24 @@ option { background: var(--deep) }
 #schoolList { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-block: 7px }
 #schoolList button { border: 1px solid #a5caca40; border-radius: 4px; background: #081b22; font-size: 12px; gap: 5px; padding: 3px }
 #schoolList button:hover { border-color: currentColor }
+#schoolList button:last-child:nth-child(odd) { grid-column: 1/-1 }
 #schoolList svg { flex: none }
 .finder { display: flex; justify-content: space-between; margin-top: 11px; border-top: 1px solid #ccb68147; padding-top: 10px; gap: 10px }
 #eventType { flex: 1; min-width: 0; padding-inline: 6px; border: 1px solid #a98d597d; border-radius: 4px }
 #seek { font-size: 13px; color: #f2d08c; gap: 2px }
 #seek svg { width: 16px }
 #eventStatus { padding-top: 8px }
-#weatherField ellipse, #network #weatherField path { stroke: currentColor; stroke-opacity: .55; stroke-width: 1; fill: currentColor; fill-opacity: .17; vector-effect: non-scaling-stroke }
-#network #weatherField .rain { fill-opacity: .13; stroke-opacity: .48 }
-#network #weatherField path.marks { fill: none; stroke-opacity: .65; stroke-width: 1.15 }
-#network #weatherField .frost.marks { stroke-width: 2.4 }
-#network #weatherField .gale.marks { stroke-dasharray: 14 3 2 3; stroke-opacity: .53 }
-#weatherField .cyclone { stroke-width: 2; fill-opacity: .26 }
-#weatherField .shoal, #weatherField .offshore { stroke-opacity: .9; stroke-dasharray: 2 4; fill-opacity: .13 }
+#skyClip { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
+#skyClip canvas { position: absolute; top: 0; left: 0 }
+#fishWater { position: absolute; inset: 0 }
+/* Apply the opacity limit once, including where cloud banks overlap. */
+#weatherClouds { opacity: .36 }
+#weatherField ellipse, #network #weatherField path { stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke }
+#weatherField .reach { opacity: 0; stroke-dasharray: 5 4; fill: none; transition: opacity .18s }
+#weatherField .reach:is(.inspecting,.chosen) { opacity: .92 }
+@media (prefers-reduced-motion:reduce) { #weatherField .reach { transition: none } }
+#weatherField .shoal, #weatherField .offshore { stroke-opacity: .58; stroke-dasharray: 2 5 }
+#weatherField :is(.shoal,.offshore).chosen:not(.inspecting) { opacity: 0 }
 .rain { color: #a8d5ef }
 .gale { color: #b5cadf }
 .heavy { color: #74caff }
@@ -467,9 +474,11 @@ option { background: var(--deep) }
 .cyclone { color: #ffa789 }
 .shoal { color: #ffe98c }
 .offshore { color: #93ffde }
+.riptide { color: #ffb279 }
 #signs g { pointer-events: all; cursor: pointer; outline: none }
 #signs circle { fill: #0e2c38df; stroke: currentColor; stroke-width: 1; stroke-opacity: .65 }
 #signs g:is(:hover,:focus-visible,.chosen) circle { stroke-opacity: 1; stroke-width: 2; fill: #0a222c; filter: drop-shadow(0 0 4px #06222c) }
+#signs .hit { opacity: 0 }
 #signs use { stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.75; stroke: currentColor; fill: none }
 #signs .heavy use, #signs .cyclone use { stroke-width: 2.4 }
 #migrationTrack path { stroke: currentColor; stroke-width: 2; filter: drop-shadow(0 1px 1px #03232c) }
@@ -478,6 +487,13 @@ option { background: var(--deep) }
 #seaNote { width: min(274px,calc(100% - 24px)); right: 14px; padding: 14px 16px }
 #seaNote.west { left: 14px; right: auto }
 #seaNote h2 { margin-block: 4px 7px; padding-right: 14px }
+#specimen {
+  display: block; width: 100%; height: auto; margin: 8px 0 10px;
+  border-radius: 5px; outline: 1px solid #ebca8161; outline-offset: -1px;
+}
+@media (max-height:590px) {
+  #specimen { max-height: 84px; object-fit: cover }
+}
 #noteKind { font-size: 10px; color: var(--brass); text-transform: uppercase; letter-spacing: .17em; padding-right: 26px }
 #noteStage { font-size: 14px; margin-bottom: 3px }
 #seasons:not(:empty) { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px; margin-top: 12px }
@@ -533,6 +549,28 @@ option { background: var(--deep) }
     left: 50%; translate: -50% 0; right: auto; top: auto; bottom: var(--lower);
   }
   #details.above { top: var(--upper); bottom: auto }
+  #seaNote.fish-note {
+    display: grid; grid-template-columns: 44% 1fr; column-gap: 10px;
+    width: min(360px,calc(100% - 24px)); padding: 10px 12px;
+  }
+  #seaNote.fish-note.west {
+    top: var(--upper); bottom: auto; left: 10px; translate: none;
+    width: min(360px,calc(100% - 68px));
+  }
+  #seaNote.fish-note #specimen { grid-column: 1; grid-row: 1/3; margin: 0; align-self: center }
+  #seaNote.fish-note #noteKind { align-self: end; letter-spacing: .10em; font-size: 9px }
+  #seaNote.fish-note h2 { font-size: 18px; margin-block: 1px 0; line-height: 1.1 }
+  #seaNote.fish-note :is(p,#seasons) { grid-column: 1/-1 }
+  #seaNote.fish-note #noteStage { margin: 7px 0 0 }
+  #seaNote.fish-note #seasons { margin-top: 6px }
+  #seaNote.fish-note #noteKey { margin-top: 6px; padding-top: 4px; font-size: 11px }
+}
+@media (max-height:720px) and (orientation:portrait) {
+  #seaNote.fish-note { max-height: calc((100% - var(--upper) - var(--lower)) * .5 - 12px) }
+  #seaNote.fish-note #noteKind { display: none }
+  #seaNote.fish-note h2 { align-self: center; grid-row: 1/3; grid-column: 2 }
+  #seaNote.fish-note #specimen { max-height: 48px; object-fit: cover }
+  #seaNote.fish-note #seasons button { min-height: 34px; padding: 0 }
 }
 @media (max-width: 375px) {
   .real-date svg { display: none }

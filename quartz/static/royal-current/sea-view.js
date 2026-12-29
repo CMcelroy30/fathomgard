@@ -2,25 +2,30 @@
 // evaluates encounters every six hours whether these layers are drawn or not.
 (() => {
   "use strict";
-  const types={gale:"wind",heavy:"rain",offshore:"pelagic"};
+  const types={gale:"wind",heavy:"rain",offshore:"pelagic",riptide:"rapids"};
+  const bearings=["east","southeast","south","southwest","west","northwest","north","northeast"];
   const stages={spawning:"Spawning",feeding:"Feeding",outbound:"Swimming to",return:"Returning to"};
   const byId=id=>document.getElementById(id);
-  function create({environment,clock,svg,dateLabel,select,preview}) {
+  function create({environment,clock,svg,dateLabel,select,preview,view}) {
+    const sky=WeatherSky.create(byId("weatherSky"),view);
+    const swimmers=Shoals.create(byId("fishWater"),byId("specimen"),view);
     const shapes=byId("weatherField"), signs=byId("signs"), note=byId("seaNote");
     const track=byId("migrationTrack");
     const nodes=new Map();
     let active, lastDay, trace, lastSource, symbols=[];
     const schools=Migration.schools;
-    const kindOf=s=>s.offshore ? "offshore" : "shoal";
+    const portrait=matchMedia("(max-width:640px) and (orientation:portrait)");
+    const kindOf=s=>s.offshore ? "offshore" : s.id==="riptide" ? "riptide" : "shoal";
+    const fishClass=s=>s.id==="riptide" ? "shoal riptide" : kindOf(s);
     const set=(id,value)=>{
       const node=byId(id);
       if (node.textContent!==value) node.textContent=value;
     };
     for (const s of schools) {
       const button=document.createElement("button");
-      button.className=kindOf(s);
+      button.className=fishClass(s);
       const icon=svg("svg",{"aria-hidden":"true"});
-      icon.append(svg("use",{href:s.offshore?"#pelagic":"#shoal"}));
+      icon.append(svg("use",{href:"#"+(types[kindOf(s)]||"shoal")}));
       button.append(icon,s.label);
       button.onclick=()=>select(s.id);
       byId("schoolList").append(button);
@@ -28,6 +33,10 @@
     function choose(id) {
       active=id;
       note.hidden=!id;
+      const school=schools.some(s=>s.id===id);
+      note.classList.toggle("fish-note",school);
+      byId("noteKey").hidden=school && id!=="riptide";
+      swimmers.select(id);
       byId("seasons").replaceChildren();
       track.style.display="none";
       byId("sea").classList.remove("tracking");
@@ -36,62 +45,52 @@
         byId("swum").removeAttribute("d");
         byId("swimming").removeAttribute("d");
       }
-      for (const [key,{sign}] of nodes) sign.classList.toggle("chosen",id===key);
-    }
-    // Sparse brush marks distinguish wind, precipitation and snow on the
-    // chart. Their motion follows the playhead, including reverse scrubs.
-    function texture(p) {
-      const wind=p.kind==="gale", snow=p.kind==="frost";
-      const count=wind ? 13 : p.kind==="heavy" ? 53 : 32;
-      let d="";
-      for (let i=1;i<=count;i++) {
-        const angle=i*2.4+p.station;
-        const r=Math.sqrt(i/count)*.68;
-        const x=p.rx*r*Math.cos(angle), y=p.ry*r*Math.sin(angle);
-        const phase=p.age*(wind?1.55:2.2)+i*4.7;
-        const wave=Math.sin(phase);
-        const length=(1+.65*wave)*p.strength;
-        d+="M"+(x+(wind?9:2)*wave*Math.sign(p.vx)).toFixed(1)+" "+(y+(wind?1:5)*wave).toFixed(1);
-        if (wind) d+="q"+(length*11).toFixed(1)+" "+(3*Math.cos(phase)).toFixed(1)+" "+(length*21).toFixed(1)+" 0";
-        else if (snow) d+="l.2 .2";
-        else d+="l"+(length*Math.sign(p.vx)*1.7).toFixed(1)+" "+(length*4).toFixed(1);
+      for (const [key,{sign,zone}] of nodes) {
+        sign.classList.toggle("chosen",id===key);
+        zone.classList.toggle("chosen",id===key);
       }
-      return d;
     }
     function make(p,kind) {
       const fish=!!p.stage, icon=types[kind]||kind;
-      const zone=svg(p.phase===undefined?"ellipse":"path",{class:kind});
+      const classes=fish?fishClass(p):kind;
+      const zone=svg(p.phase===undefined?"ellipse":"path",{class:classes});
       shapes.append(zone);
-      let marks;
-      if (p.phase!==undefined) {
-        marks=svg("path",{class:kind+" marks"});
-        shapes.append(marks);
-      }
-      const sign=svg("g",{class:kind,tabindex:0,role:"button","data-id":p.id,
+      const sign=svg("g",{class:classes,tabindex:0,role:"button","data-id":p.id,
         "aria-label":p.label+(p.name?" "+p.name:"")});
+      // Show the exact encounter boundary only while inspecting its marker.
+      zone.classList.add("reach");
+      const inspect=()=>zone.classList.toggle("inspecting",sign.matches(":hover,:focus-visible"));
+      for (const event of ["pointerenter","pointerleave","focus","blur"]) sign.addEventListener(event,inspect);
       const title=svg("title",{});
       title.textContent=sign.getAttribute("aria-label");
-      sign.append(title,svg("circle",{r:fish?15:13}),
+      sign.append(title,svg("circle",{r:fish?14:13}),
         svg("use",{href:"#"+icon,x:-11,y:-11,width:22,height:22}));
+      if(fish)sign.prepend(svg("circle",{r:19,class:"hit"}));
       sign.onclick=()=>select(p.id);
       sign.onkeydown=e=>{
         if (e.key==="Enter" || e.key===" ") { e.preventDefault(); select(p.id); }
       };
       signs.append(sign);
-      const item={sign,zone,marks};
+      const item={sign,zone};
       nodes.set(p.id,item);
       return item;
     }
-    function plot(p,scale) {
+    function symbolPoint(p) {
+      const scale=view.scale;
+      const size=Math.min(1.25,Math.max(.74,scale))*(.55+.45*(p.strength??1))/scale;
+      // Leave the eye clear. Move the button inland at the southern rim.
+      const offset=p.stage ? Math.min(p.ry,Math.max(.8*p.ry,22*size)) :
+        p.kind==="cyclone" ? Math.min(p.ry*.65,Math.max(p.ry*.32,37*size)) : 0;
+      const edge=ROYAL_ROUTES.height-p.y-15*size;
+      const y=p.y+(p.stage ? Math.min(offset,edge) : offset>edge ? -offset : offset);
+      return {x:p.x,y,size};
+    }
+    function plot(p) {
       const kind=p.kind||kindOf(p);
-      const {sign,zone,marks}=nodes.get(p.id)||make(p,kind);
+      const {sign,zone}=nodes.get(p.id)||make(p,kind);
       const strength=p.strength??1;
       if (p.phase!==undefined) {
         zone.setAttribute("d",SeaConditions.outline(p));
-        zone.style.opacity=strength;
-        marks.style.opacity=strength;
-        marks.setAttribute("transform","translate("+p.x+" "+p.y+") rotate("+(p.angle*180/Math.PI)+")");
-        marks.setAttribute("d",texture(p));
       } else {
         zone.setAttribute("cx",p.x);
         zone.setAttribute("cy",p.y);
@@ -99,9 +98,14 @@
         zone.setAttribute("ry",p.ry);
       }
       sign.style.opacity=Math.min(1,strength*1.6);
-      const size=Math.min(1.25,Math.max(.74,scale))*(.55+.45*strength)/scale;
-      sign.setAttribute("transform","translate("+p.x+" "+p.y+") scale("+size+")");
+      const {x,y,size}=symbolPoint(p);
+      sign.setAttribute("transform","translate("+x+" "+y+") scale("+size+")");
+      if(kind==="gale"){
+        const degrees=p.angle*180/Math.PI;
+        sign.lastElementChild.setAttribute("transform","rotate("+degrees+") scale("+Math.sign(p.vx)+" 1)");
+      }
       sign.classList.toggle("chosen",p.id===active);
+      return {x,y};
     }
     // Keep the simulated loop, including its wander and periods spent in
     // feeding grounds. A selected school changes course a little every year.
@@ -132,7 +136,7 @@
         }
         points.push(xy(environment.fishAt(start+clock.yearLength)[i]));
         trace={id:p.id,year,points,stops};
-        track.setAttribute("class",kindOf(p));
+        track.setAttribute("class",fishClass(p));
         track.style.display="";
         byId("sea").classList.add("tracking");
         lastDay=null;
@@ -151,35 +155,50 @@
     function describe(p,t) {
       // Put the panel on the opposite shore. On portrait displays it takes
       // the roster's place instead, leaving the whole sea visible.
-      note.classList.toggle("west",p.x>ROYAL_ROUTES.width/2);
+      const pos=MapPortals.project(view.left+p.x*view.scale,view.top+p.y*view.scaleY);
+      const side=portrait.matches ? pos.y-view.centerY : pos.x-innerWidth/2;
+      // A foraging school on the middle seam shouldn't flick the card
+      // between two shores every time it turns around.
+      if(!trace || Math.abs(side)>(portrait.matches?12:48))note.classList.toggle("west",side>0);
       set("noteName",p.label+(p.name?" "+p.name:""));
       if (p.stage) {
         trail(p,t);
-        set("noteKind",p.offshore?"Large offshore fish":"Seasonal migration");
+        const hardy=p.id==="riptide";
+        set("noteKind",hardy?"Maelstrom migration":p.offshore?"Large offshore fish":"Seasonal migration");
         const travelling=p.stage==="outbound" || p.stage==="return";
         set("noteStage",stages[p.stage]+(travelling?" ":" · ")+p.destination);
         const conditions=[];
-        if (travelling && Math.abs(p.flow)>.25) conditions.push(p.flow>0?"Riding the Royal Current":"Swimming against the Royal Current");
+        if (hardy && travelling) conditions.push("Fighting the Royal Current");
+        else if (travelling && Math.abs(p.flow)>.25) conditions.push(p.flow>0?"Riding the Royal Current":"Swimming against the Royal Current");
         if (p.kelp>.25) conditions.push(travelling?"Slowed by kelp":"Among the kelp");
         set("noteDetail",conditions.join(" · ") || (travelling?"Crossing open water":"Staying near the grounds"));
-        set("noteKey","Solid line so far this year · Dots ahead");
+        set("noteKey",hardy?"Broad shoulders and a powerful tail drive these fish against the current. Mind their jaws when hauling a net.":"");
       } else {
         const recorded=p.kind==="cyclone";
         set("noteKind",recorded?"Historical track":"Drifting weather");
         const state=p.strength>=.99?"At full strength":p.age<p.duration/2?"Building":"Fading";
         const loss=Math.round((1-p.factor)*100);
         const impact=p.factor===0?"Ships halt":loss ? "Ships slow by "+loss+"%" : "Little effect on ships";
-        set("noteStage",recorded?impact:state+" · "+impact);
-        set("noteDetail",recorded ? Math.round(p.knots)+" kt at storm center" :
-          "Drifting "+(p.vx>0?"east":"west")+" · Day "+(Math.floor(p.age)+1)+" of "+Math.ceil(p.duration));
+        if (p.kind==="gale") {
+          const toward=bearings[(Math.round(Math.atan2(p.vy,p.vx)*4/Math.PI)+8)%8];
+          const amount=Math.round(p.galeBoost*100)+"%";
+          set("noteStage",state+" · Blowing "+toward);
+          set("noteDetail","Tailwind +"+amount+" · Headwind −"+amount);
+        } else {
+          set("noteStage",recorded?impact:state+" · "+impact);
+          set("noteDetail",recorded ? Math.round(p.knots)+" kt at storm center" :
+            "Drifting "+(p.vx>0?"east":"west")+" · Day "+(Math.floor(p.age)+1)+" of "+Math.ceil(p.duration));
+        }
         set("noteKey",recorded?"NOAA IBTrACS · Estimated reach":
           "Pacific source · "+dateLabel(p.sourceDate)+"\n"+p.rain.toFixed(1)+" mm rain · "+Math.round(p.wind)+" km/h peak wind · "+Math.round(p.temp)+" °C");
       }
     }
-    function draw(t,scale) {
+    function draw(t) {
       const weather=byId("showWeather").checked, fish=byId("showFish").checked;
       if (!weather && !fish && !nodes.size && !active) return;
       const field=environment.at(t,{weather,fish});
+      sky.draw(field.areas,field.storms);
+      swimmers.draw(field.shoals);
       if (weather && field.sourceDate && field.sourceDate!==lastSource) {
         lastSource=field.sourceDate;
         const span=window.PACIFIC;
@@ -188,22 +207,21 @@
           ? "Pacific model through "+dateLabel(span.live.end)+". Last refresh "+dateLabel(span.live.issued)+"."
           : "Replaying "+dateLabel(field.sourceDate)+" from the "+span.start.slice(0,4)+"–"+span.end.slice(0,4)+" Pacific archive.");
       }
-      symbols=[...field.areas,...field.storms,...field.shoals];
+      symbols=[];
       const visible=new Set();
-      for (const item of symbols) {
+      for (const item of [...field.areas,...field.storms,...field.shoals]) {
         visible.add(item.id);
-        plot(item,scale);
+        symbols.push(plot(item));
         if (active===item.id) describe(item,t);
       }
       for (const [id,item] of nodes) if (!visible.has(id)) {
         item.zone.remove();
-        item.marks?.remove();
         item.sign.remove();
         nodes.delete(id);
       }
       if (active && !visible.has(active)) choose(null);
     }
-    return {choose,draw,get active(){return active;},get symbols(){return symbols;}};
+    return {choose,draw,symbolPoint,get active(){return active;},get tracking(){return !!trace;},get symbols(){return symbols;}};
   }
   window.SeaView={create};
 })();
