@@ -256,7 +256,7 @@ const MapPortals=(()=>{
   document.addEventListener("visibilitychange",schedule);
   reduced.addEventListener("change",schedule);
 
-  function update(left,top,w,h,upper,lower,enabled,flight,aim) {
+  function update(left,top,w,h,upper,lower,enabled,flight,aim,reveal=1) {
     const {W,H,r,cy,f,span,limit}=framing(upper,lower);
     // The chart has one pitch at each scale, even between landmarks, with
     // the places layer hidden, or when following a ship. Only the aperture
@@ -299,13 +299,16 @@ const MapPortals=(()=>{
         near=Math.min(near,smooth(.075,.73-.56*inside,margin));
       }
     }
-    const open=smooth(.36,.80,zoom)*near;
+    // Select and prepare the scene even on the first, fully transparent
+    // frame. Scale the ring, shading, caption and ship coverage together.
+    const aperture=smooth(.36,.80,zoom)*near;
+    const open=aperture*reveal;
     // Only fade the interface after the ring opens at the landmark.
     const immersion=smooth(1,2,scale)*smooth(.6,1,open);
     const rad=r*scale*(.65+.39*smooth(.38,1,zoom));
     const detail=Math.min(1,Math.log(scale)/Math.log(limit/span));
     const iris=8+(rad-8)*open;
-    const next=open>0?closest:null;
+    const next=aperture>0?closest:null;
     if(next)next.warm();
     if(current!==next) {
       if(current) {

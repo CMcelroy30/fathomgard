@@ -41,6 +41,7 @@
   let pinned = false;
   let focusMove = null;
   let focusFrame;
+  let portalReveal=1, revealFrame;
   let zoomMotion=null, zoomFrame;
   let portalReturn=null,portalAim=null;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -321,6 +322,24 @@
     ],{delay:100,duration:150,easing:"ease-in",fill:"both"});
     cardMotion.onfinish=clearCard;
   }
+  function resumePortals() {
+    // Reopen at the current camera position. The ring can still move and
+    // change size under a pan or pinch while the card is fading out.
+    portalReveal=reduceMotion.matches ? 1 : 0;
+    fit(true);
+    if (!portals.active || portalReveal===1) {
+      portalReveal=1;
+      return;
+    }
+    const start=performance.now();
+    function reveal(now) {
+      portalReveal=reduceMotion.matches ? 1 : ease(clamp((now-start)/560,0,1));
+      fit(true);
+      if (portals.active && portalReveal<1) revealFrame=requestAnimationFrame(reveal);
+      else portalReveal=1;
+    }
+    revealFrame=requestAnimationFrame(reveal);
+  }
   function dismiss({switching=false}={}) {
     const wasFollowing = pinned;
     if (layers.active) layers.choose(null);
@@ -337,7 +356,7 @@
       // Release the camera exactly where the ship and the player's zoom left it.
       stopZoom();
       finishMove();
-      if (!switching) fit(true);
+      if (!switching) resumePortals();
     }
   }
   function inspect(ship, pin, point) {
@@ -449,6 +468,8 @@
   }
   function follow() {
     stopZoom();
+    cancelAnimationFrame(revealFrame);
+    portalReveal=1;
     sea.classList.add("following");
     view.autoZoom=false;
     // Include the vertical space reserved for the timeline in the overview.
@@ -669,7 +690,7 @@
     ink.style.width = world.style.width = w+"px";
     ink.style.height = world.style.height = h+"px";
     const wasOpen=portals.active;
-    portals.update(view.left,view.top,w,h,upper,lower,!pinned,zoomMotion?.flight,portalAim);
+    portals.update(view.left,view.top,w,h,upper,lower,!pinned,zoomMotion?.flight,portalAim,portalReveal);
     if(overlayFade!==portals.immersion){
       overlayFade=portals.immersion;
       // Keep the timeline's layout and clock intact. Let drags and pinches
