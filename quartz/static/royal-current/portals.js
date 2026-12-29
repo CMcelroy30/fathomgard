@@ -256,7 +256,7 @@ const MapPortals=(()=>{
   document.addEventListener("visibilitychange",schedule);
   reduced.addEventListener("change",schedule);
 
-  function update(left,top,w,h,upper,lower,enabled,flight,aim,reveal=1) {
+  function update(left,top,w,h,upper,lower,enabled,flight,aim,transition) {
     const {W,H,r,cy,f,span,limit}=framing(upper,lower);
     // The chart has one pitch at each scale, even between landmarks, with
     // the places layer hidden, or when following a ship. Only the aperture
@@ -270,14 +270,17 @@ const MapPortals=(()=>{
     const inside=smooth(1,2.4,zoom);
     const cx=W/2;
     let near=0,px=0,py=0,closest=null;
-    if(enabled && zoom>.36){
+    // During ship focus only the outgoing scene can stay on the chart.
+    // Never pick up another landmark as the camera follows the ship.
+    const closing=!enabled && transition && current;
+    if((enabled || closing) && zoom>.36){
       // Work in the tilted chart's local plane. A click or guided zoom
       // should never fly through an unrelated landmark on its way there.
       // Keep the aperture open while looking around inside it. At close
       // range judge proximity in chart units, independent of screen size.
       const rx=scale*((W*.5+.2*r)*(1-inside)+1.5*r*inside);
       const ry=scale*(H*.48*(1-inside)+1.5*r*inside);
-      const guide=flight || aim;
+      const guide=closing ? {place:closing} : flight || aim;
       let best=Infinity;
       for(const p of places){
         if(guide && p!==guide.place && p!==guide.previous)continue;
@@ -302,7 +305,10 @@ const MapPortals=(()=>{
     // Select and prepare the scene even on the first, fully transparent
     // frame. Scale the ring, shading, caption and ship coverage together.
     const aperture=smooth(.36,.80,zoom)*near;
-    const open=aperture*reveal;
+    // Start at the actual visible size, including a partly open ring.
+    // Panning away can still shrink it faster than the timed transition.
+    const target=enabled ? aperture : 0;
+    const open=transition ? Math.min(aperture,transition.from*(1-transition.progress)+target*transition.progress) : target;
     // Only fade the interface after the ring opens at the landmark.
     const immersion=smooth(1,2,scale)*smooth(.6,1,open);
     const rad=r*scale*(.65+.39*smooth(.38,1,zoom));
@@ -381,6 +387,7 @@ const MapPortals=(()=>{
   const zoomLimit=(upper,lower)=>framing(upper,lower).limit;
   return {places,framing,focus,aim,update,project,unproject,zoomAnchor,zoomLimit,chart,coverage,center,
     get active(){return current},
+    get open(){return current ? camera.open : 0},
     get immersion(){return current ? camera.immersion : 0}
   };
 })();

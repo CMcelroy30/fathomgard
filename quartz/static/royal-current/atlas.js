@@ -41,7 +41,7 @@
   let pinned = false;
   let focusMove = null;
   let focusFrame;
-  let portalReveal=1, revealFrame;
+  let portalTransition=null;
   let zoomMotion=null, zoomFrame;
   let portalReturn=null,portalAim=null;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -322,23 +322,20 @@
     ],{delay:100,duration:150,easing:"ease-in",fill:"both"});
     cardMotion.onfinish=clearCard;
   }
-  function resumePortals() {
-    // Reopen at the current camera position. The ring can still move and
-    // change size under a pan or pinch while the card is fading out.
-    portalReveal=reduceMotion.matches ? 1 : 0;
-    fit(true);
-    if (!portals.active || portalReveal===1) {
-      portalReveal=1;
-      return;
-    }
+  function transitionFocus() {
+    // Run the ring and camera together. A quick change of selection
+    // reverses the ring from its current size, even mid-transition.
+    cancelAnimationFrame(focusFrame);
     const start=performance.now();
-    function reveal(now) {
-      portalReveal=reduceMotion.matches ? 1 : ease(clamp((now-start)/560,0,1));
-      fit(true);
-      if (portals.active && portalReveal<1) revealFrame=requestAnimationFrame(reveal);
-      else portalReveal=1;
+    const from=portals.open;
+    function move(now) {
+      const t=reduceMotion.matches ? 1 : clamp((now-start)/560,0,1);
+      portalTransition=t<1 ? {from,progress:ease(t)} : null;
+      fit(!pinned);
+      if (!portals.active) portalTransition=null;
+      if (focusMove || portalTransition) focusFrame=requestAnimationFrame(move);
     }
-    revealFrame=requestAnimationFrame(reveal);
+    move(start);
   }
   function dismiss({switching=false}={}) {
     const wasFollowing = pinned;
@@ -355,8 +352,8 @@
     if (wasFollowing) {
       // Release the camera exactly where the ship and the player's zoom left it.
       stopZoom();
-      finishMove();
-      if (!switching) resumePortals();
+      focusMove=null;
+      if (!switching) transitionFocus();
     }
   }
   function inspect(ship, pin, point) {
@@ -462,14 +459,8 @@
     byId("fleetList").append(entry);
   }
 
-  function finishMove() {
-    cancelAnimationFrame(focusFrame);
-    focusMove=null;
-  }
   function follow() {
     stopZoom();
-    cancelAnimationFrame(revealFrame);
-    portalReveal=1;
     sea.classList.add("following");
     view.autoZoom=false;
     // Include the vertical space reserved for the timeline in the overview.
@@ -477,14 +468,7 @@
     focusMove={start:performance.now(),zoom:view.zoom,
       x:view.left+selected.pos.x*view.scale-sea.clientWidth/2,
       y:view.top+selected.pos.y*view.scaleY-sea.clientHeight/2};
-    fit();
-    // The voyage clock only redraws once per second at normal speed.
-    function move() {
-      if (!focusMove) return;
-      fit();
-      if (focusMove) focusFrame=requestAnimationFrame(move);
-    }
-    if (focusMove) focusFrame=requestAnimationFrame(move);
+    transitionFocus();
   }
   // Resolve crowded icons in screen space only. The voyage still uses
   // each ship's actual position.
@@ -690,7 +674,7 @@
     ink.style.width = world.style.width = w+"px";
     ink.style.height = world.style.height = h+"px";
     const wasOpen=portals.active;
-    portals.update(view.left,view.top,w,h,upper,lower,!pinned,zoomMotion?.flight,portalAim,portalReveal);
+    portals.update(view.left,view.top,w,h,upper,lower,!pinned,zoomMotion?.flight,portalAim,portalTransition);
     if(overlayFade!==portals.immersion){
       overlayFade=portals.immersion;
       // Keep the timeline's layout and clock intact. Let drags and pinches
@@ -808,7 +792,8 @@
     if(zoomMotion?.flight)stopZoom();
     const to=clamp(target,minZoom,maxZoom());
     if (zoomMotion?.to===to) return;
-    finishMove();
+    // Manual zoom takes over the camera without interrupting the ring.
+    focusMove=null;
     if (reduceMotion.matches || to===view.zoom) {
       // Keep the wheel's target through the fitted-size stop even when
       // there are no animation frames between successive zoom steps.
@@ -855,7 +840,7 @@
   // Keep the exact fitted view as a stop between the buffer and close-ups.
   function zoomStep(zoom){
     portalAim=null;
-    const center=portals.center();
+    const center=pinned ? null : portals.center();
     // The chart edge can push a shrinking portal off center. Guide it
     // back as space becomes available, including at the southern ice.
     if(center && zoom>view.zoom){
@@ -954,7 +939,7 @@
       if (before.distance) {
         const box = sea.getBoundingClientRect();
         // Direct manipulation must keep the chart attached to both fingers.
-        finishMove();
+        focusMove=null;
         applyZoom(view.zoom*after.distance/before.distance,after.x-box.left,after.y-box.top);
       } else if (!pinned) fit();
       return;
