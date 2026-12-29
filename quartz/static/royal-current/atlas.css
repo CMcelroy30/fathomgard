@@ -124,7 +124,7 @@ button.landmark.exploring { visibility: hidden }
   text-shadow: 0 1px 3px #000,0 0 5px #00111f,0 0 12px #00111f;
 }
 .portal-bar a::before {
-  content: ""; position: absolute; z-index: -1; inset: -8px -28px;
+  content: ""; position: absolute; z-index: -1; inset: -8px -28px; pointer-events: none;
   background: radial-gradient(ellipse, #00101c75 5%, transparent 69%);
 }
 .portal-bar a svg { position: absolute; left: calc(100% + 6px); width: 14px; height: 14px; color: #ffda8a }
@@ -265,7 +265,34 @@ h2 { font: 23px/1.2 var(--serif); letter-spacing: .02em }
 .entry:hover, .entry:focus-visible { background-color: #4c72742e }
 .entry small { margin-left: auto; font: 12px "Segoe UI",system-ui,sans-serif; color: var(--muted) }
 #details { width: min(280px,calc(100% - 24px)); padding: 14px 16px; right: auto; z-index: 5 }
-.close { position: absolute; right: 11px; top: 5px }
+#details.docked { left: var(--gutter); top: var(--upper); bottom: auto; translate: none }
+#details.departing { pointer-events: none }
+.close { position: absolute; right: 11px; top: 5px; z-index: 1 }
+/* Let the card reach its resting place just before its contents. The final
+   opacity belongs to the portal fade, and portrait centering uses translate. */
+@keyframes card-arrive {
+  from { opacity: 0; transform: translateY(10px) }
+}
+@keyframes card-follow {
+  from { opacity: 0; transform: translateY(7px) }
+  75% { opacity: 1; transform: translateY(-.75px) }
+}
+@keyframes card-leave {
+  to { opacity: 0; transform: translateY(6px) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #details:not(.docked) { animation: card-arrive 185ms cubic-bezier(.22,.74,.25,1) }
+  #details:not(.departing) :where(.profile, #reasons, #wiki) {
+    animation: card-follow 245ms cubic-bezier(.22,.68,.36,1) 35ms backwards;
+  }
+  #details:not(.departing) #reasons { animation-delay: 55ms }
+  #details:not(.departing) #wiki { animation-delay: 75ms }
+  #details.departing :where(.profile, #reasons, #wiki) {
+    animation: card-leave 125ms ease-in forwards;
+  }
+  #details.departing #reasons { animation-delay: 35ms }
+  #details.departing .profile { animation-delay: 70ms }
+}
 .profile { display: flex; align-items: center; gap: 12px }
 .profile img { width: 44px; height: 66px; object-fit: contain; filter: drop-shadow(0 2px 4px #0005) }
 .profile > div { flex: 1 }
@@ -314,18 +341,30 @@ footer button { text-shadow: inherit }
 #realDate { position: absolute; inset: -5px 0; width: 100%; height: calc(100% + 10px); padding: 0; opacity: 0; border: none }
 #realDate::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer }
 .steps { position: relative; display: flex; top: calc(var(--axis) - var(--bar) / 2); color: #c4d7d5 }
-.steps button { min-width: 0; width: var(--arrow); height: 46px; color: #d1e4e5 }
-.steps svg { width: min(32px,88%); height: 24px; stroke-width: 2.4; stroke-linecap: round; filter: drop-shadow(0 1px 1px #031b24) drop-shadow(0 0 3px #031b24); transition: color .12s, filter .12s }
-.steps button[aria-pressed=true]::after {
-  content: ""; position: absolute; bottom: 0; width: 5px; height: 5px;
-  background: currentColor; rotate: 45deg;
+/* Each group has three equal buttons. Grow the frame out from the year rail
+   using the same cumulative selection as the chevrons. */
+.steps::before {
+  content: ""; position: absolute; pointer-events: none; left: 0; top: 50%; translate: 0 -50%;
+  height: min(40px,100%);
+  width: 0; opacity: 0; border-radius: 8px;
+  background: linear-gradient(#dcb97930, #dcb9790a), #09232dd9;
+  box-shadow: inset 0 0 0 1px #edc682dc, inset 0 0 0 3px #091a207a, 0 2px 8px #00161f73;
 }
-.steps button { position: relative; border-radius: 7px }
+.steps.reverse::before { left: auto; right: 0 }
+.steps:has(.active)::before { width: calc(100% / 3); opacity: 1 }
+.steps:has(.active + .active)::before { width: calc(200% / 3) }
+.steps:has(.active + .active + .active)::before { width: 100% }
+@media (prefers-reduced-motion: no-preference) {
+  .steps::before { transition: width 290ms cubic-bezier(.42,0,.22,1), opacity 180ms ease }
+}
+.steps button { position: relative; border-radius: 7px; min-width: 0; width: var(--arrow); height: 46px; color: #d1e4e5 }
+.steps svg { width: min(32px,88%); height: 24px; stroke-width: 2.4; stroke-linecap: round; filter: drop-shadow(0 1px 1px #031b24) drop-shadow(0 0 3px #031b24); transition: color .12s, filter .12s }
 .reverse svg { transform: rotate(180deg) }
 .steps button.active { color: #ffda8a }
 .steps .active svg { filter: drop-shadow(0 1px 2px #00161f) drop-shadow(0 0 5px #ffbf508c); stroke-width: 3 }
 @media (hover:hover) {
-  .steps button:hover { color: #fff0cc; background: #ddbc8420 }
+  .steps button:hover { color: #fff0cc }
+  .steps button:not(.active):hover { background: #ddbc8420 }
 }
 #timeHint {
   position: absolute; left: 50%; bottom: calc(100% + 5px); translate: -50% 0;
@@ -514,6 +553,9 @@ option { background: var(--deep) }
   #today { top: calc(var(--axis) + 15px); height: 23px; padding: 0 7px; font-size: 11px }
   #playback span { height: 23px; width: 23px }
   .ticks span { padding-top: 16px }
+  /* Leave the end-of-year labels legible beneath the speed controls. */
+  .steps::before { height: 34px }
+  .ticks span.outside { padding-top: 18px }
   #details { padding: 9px 12px }
   .profile { gap: 7px }
   .profile img { height: 55px; width: 40px }
@@ -527,12 +569,13 @@ option { background: var(--deep) }
   #details { width: min(260px,calc(50% - 36px)) }
 }
 @media (max-width:640px) and (orientation:portrait) {
-  #sea.following #details {
-    left: var(--gutter); translate: none; width: min(320px,calc(100% - 65px));
+  #details.docked {
+    width: min(320px,calc(100% - 65px));
+    max-height: min(221px,calc((100% - var(--upper) - var(--lower)) * .65 - 34px));
   }
 }
 @media (orientation:landscape), (min-width:641px) {
-  #sea.following #details { max-width: calc(50% - var(--gutter) - 65px) }
+  #details.docked { max-width: calc(50% - var(--gutter) - 65px) }
 }
 /* Touch controls stay separate from the fast-forward and rewind arrows. */
 @media (pointer: coarse), (max-width: 760px) {
@@ -554,7 +597,7 @@ option { background: var(--deep) }
   footer { display: flex; padding: 0; gap: 0; justify-content: space-between; align-items: flex-end }
   .readout { width: 100%; justify-content: space-between; gap: 2px }
   #yearRail { position: absolute; top: 42px; left: 45px; right: 48px; height: 68px; --axis: 24px }
-  .steps { position: static }
+  .steps { top: auto }
   .steps button { width: clamp(38px,12vw,48px); height: 44px }
   #timelineToggle { inset: auto auto 0 50%; translate: -50% 0; height: 44px }
   #timelineToggle[aria-expanded=true]::before, #timelineToggle[aria-expanded=true]::after {

@@ -190,6 +190,7 @@ const MapPortals=(()=>{
     const r=Math.max(54,Math.min(.395*W,.50*(lower-upper-44)));
     const cy=(upper+lower-44)/2-r*.075;
     const f=Math.max(3.34*r,H*1.25,.6*W);
+    // Ships and landmarks share the fully expanded ring's width and center.
     const span=Math.min(WorldChart.width,Math.max(W*4.75,H*3.6));
     // Leave room to pan even after the farthest corner passes inside the rim.
     const reach=Math.hypot(W/2,Math.max(cy,H-cy)/Math.cos(fullPitch));
@@ -375,7 +376,7 @@ const MapPortals=(()=>{
     return c.zoom>=1 ? {x:c.cx,y:c.cy} : {x:c.cx+c.x,y:c.cy+c.y};
   }
   const zoomLimit=(upper,lower)=>framing(upper,lower).limit;
-  return {places,focus,aim,update,project,unproject,zoomAnchor,zoomLimit,chart,coverage,center,
+  return {places,framing,focus,aim,update,project,unproject,zoomAnchor,zoomLimit,chart,coverage,center,
     get active(){return current},
     get immersion(){return current ? camera.immersion : 0}
   };

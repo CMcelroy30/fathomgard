@@ -231,7 +231,7 @@
     while (list.children.length>count) list.lastChild.remove();
   }
   function locateCard() {
-    if (!selected) return;
+    if (!selected || pinned) return;
     const {sx,sy}=selected;
     if (compactScreen.matches) {
       card.style.left=card.style.top="";
@@ -244,19 +244,6 @@
     }
     card.style.maxHeight="";
     const w=card.offsetWidth,h=card.offsetHeight;
-    if (pinned) {
-      // Dock the card so its controls stay still as the terrain moves.
-      // Leave the zoom tools accessible when the ship is on the west edge.
-      const right=sea.clientWidth-w-zoomTools.offsetWidth-header.offsetLeft-10;
-      const left=header.offsetLeft;
-      let x=card.classList.contains("east") ? right : left;
-      if (sx<left+w+36) x=right;
-      else if (sx>right-36) x=left;
-      card.classList.toggle("east",x===right);
-      card.style.left=x+"px";
-      card.style.top=upper+"px";
-      return;
-    }
     if (lower-upper<360) {
       card.style.left=(sx>sea.clientWidth/2 ? 10 : sea.clientWidth-w-10)+"px";
       card.style.top=Math.max(upper,(upper+lower-h)/2)+"px";
@@ -288,6 +275,52 @@
     card.style.left = best.x+"px";
     card.style.top = best.y+"px";
   }
+  let cardMotion=null;
+  function clearCard() {
+    if (cardMotion) {
+      cardMotion.onfinish=null;
+      cardMotion.cancel();
+      cardMotion=null;
+    }
+    card.hidden=true;
+    card.inert=overlayFade>.9;
+    card.classList.remove("docked","departing","above");
+  }
+  function dockCard(origin) {
+    card.style.left=card.style.top=card.style.maxHeight="";
+    card.classList.add("docked");
+    if (reduceMotion.matches) return;
+    const box=card.getBoundingClientRect();
+    // Touch and the fleet list have no hover preview. Start beside the
+    // emblem in those cases, keeping the whole panel within the chart.
+    const {sx,sy}=selected;
+    const x=origin?.left ?? clamp(sx-box.width/2,box.left,sea.clientWidth-box.width-box.left);
+    const y=origin?.top ?? clamp(sy>sea.clientHeight/2 ? sy-box.height-36 : sy+36,
+      upper,Math.max(upper,lower-box.height));
+    const dx=x-box.left,dy=y-box.top;
+    // One quadratic arc in screen space. Bow downward for starts near the
+    // header, where an upward arc would pass through the title.
+    const cx=Math.min(sea.clientWidth-box.right,dx*.5+dy*.45);
+    const cy=clamp(dy*.5+(dy<90?1:-1)*Math.min(145,dx*.38),0,Math.max(0,lower-box.bottom));
+    const frames=Array.from({length:25},(_,i)=>{
+      const t=i/24,k=1-t;
+      const px=k*k*dx+2*k*t*cx,py=k*k*dy+2*k*t*cy;
+      return {transform:"translate("+px+"px,"+py+"px)",opacity:Math.min(1,(origin?.opacity ?? 0)+t*4)};
+    });
+    cardMotion=card.animate(frames,{duration:640,easing:"cubic-bezier(.32,.02,.19,1)"});
+  }
+  function fadeCard() {
+    // A click during docking must fade from the current point on the arc.
+    const {transform,opacity}=getComputedStyle(card);
+    cardMotion?.cancel();
+    card.inert=true;
+    card.classList.add("departing");
+    cardMotion=card.animate([
+      {transform,opacity},
+      {transform:"translateX(-8px) "+(transform==="none"?"":transform),opacity:0}
+    ],{delay:100,duration:150,easing:"ease-in",fill:"both"});
+    cardMotion.onfinish=clearCard;
+  }
   function dismiss({switching=false}={}) {
     const wasFollowing = pinned;
     if (layers.active) layers.choose(null);
@@ -297,14 +330,14 @@
     pinned = false;
     hoverPoint = null;
     sea.classList.remove("following");
-    card.classList.remove("east");
     byId("highlight").replaceChildren();
-    card.hidden = true;
+    if (wasFollowing && !switching && !reduceMotion.matches) fadeCard();
+    else if (switching || !card.classList.contains("departing")) clearCard();
     if (wasFollowing) {
       // Release the camera exactly where the ship and the player's zoom left it.
       stopZoom();
       finishMove();
-      if (!switching) fit();
+      if (!switching) fit(true);
     }
   }
   function inspect(ship, pin, point) {
@@ -312,7 +345,12 @@
       if (pin) closeRoster();
       return;
     }
-    dismiss({switching:pin});
+    let origin;
+    if (pin && selected===ship) {
+      const {left,top}=card.getBoundingClientRect();
+      origin={left,top,opacity:Number(getComputedStyle(card).opacity)};
+    }
+    dismiss({switching:true});
     closeRoster();
     pinned = pin;
     selected = ship;
@@ -329,6 +367,7 @@
     card.scrollTop = 0;
     updateSpeed();
     if (pin) {
+      dockCard(origin);
       showRoute(ship);
       follow();
     } else locateCard();
@@ -411,9 +450,12 @@
   function follow() {
     stopZoom();
     sea.classList.add("following");
-    if (view.zoom>1 && !reduceMotion.matches) {
-      focusMove={start:performance.now(),x:view.x,y:view.y};
-    }
+    view.autoZoom=false;
+    // Include the vertical space reserved for the timeline in the overview.
+    // Interpolate the ship's position on screen independently of magnification.
+    focusMove={start:performance.now(),zoom:view.zoom,
+      x:view.left+selected.pos.x*view.scale-sea.clientWidth/2,
+      y:view.top+selected.pos.y*view.scaleY-sea.clientHeight/2};
     fit();
     // The voyage clock only redraws once per second at normal speed.
     function move() {
@@ -563,23 +605,18 @@
       return portals.zoomLimit(upper,lower)/fittedWidth();
     return Math.max(view.zoom,WorldChart.width/fittedWidth());
   }
-  function trackShip() {
+  function trackShip(progress,cy,overviewShift) {
     const {x,y}=selected.pos;
-    // Following only pans. At the edge of the chart, stop panning and
-    // let the ship move within the frame at the player's chosen scale.
-    const aimY=upper+(lower-upper)*(compactScreen.matches ? .32 : .5);
+    // On short portrait screens leave room below the dock for the emblem.
+    const aimY=compactScreen.matches ? Math.max(cy,upper+Math.min(255,(lower-upper)*.65)) : cy;
     view.x=(width/2-x)*view.scale;
     view.y=(height/2-y)*view.scaleY+aimY-sea.clientHeight/2;
     if (focusMove) {
-      const t=clamp((performance.now()-focusMove.start)/320,0,1);
-      const blend=ease(t);
-      for (const key of ["x","y"]) {
-        view[key]=focusMove[key]+(view[key]-focusMove[key])*blend;
-      }
-      if (t===1) focusMove=null;
+      view.x+=focusMove.x*(1-progress);
+      view.y+=(focusMove.y-aimY+sea.clientHeight/2)*(1-progress)-overviewShift;
     }
   }
-  function fit() {
+  function fit(keepOffset=false) {
     upper=header.offsetTop+header.offsetHeight+10;
     lower=footer.offsetTop-10;
     const baseWidth=fittedWidth();
@@ -595,12 +632,19 @@
     else if (view.zoom===minZoom) view.zoom=overviewZoom;
     if (portalReturn?.zoom===minZoom) portalReturn.zoom=overviewZoom;
     minZoom=overviewZoom;
+    const frame=pinned ? portals.framing(upper,lower) : null;
+    let progress=1;
+    if (focusMove) {
+      const target=frame.span/baseWidth;
+      if (!reduceMotion.matches) progress=ease(clamp((performance.now()-focusMove.start)/760,0,1));
+      view.zoom=progress===1 ? target : focusMove.zoom*(target/focusMove.zoom)**progress;
+      if (progress===1) focusMove=null;
+    }
     const limit=maxZoom();
     view.zoom=clamp(view.zoom,minZoom,limit);
     const w=baseWidth*view.zoom, h=w*WorldChart.height/WorldChart.width;
     view.scale=w/width;
     view.scaleY=h/height;
-    if (pinned && view.zoom>1) trackShip();
     // Let the camera look past every shore. Ease in from the fitted map
     // to a bounded strip of sky. The usable view is above the timeline.
     const W=sea.clientWidth,H=sea.clientHeight;
@@ -610,13 +654,18 @@
     const edgeX=Math.max(0,(w-W)/2+.38*W*room);
     const north=Math.max(0,(h-H)/2+room*(cy-.09*H));
     const south=Math.max(0,(h-H)/2+room*(H-cy-.09*H));
-    view.x=clamp(view.x,-edgeX,edgeX);
-    view.y=clamp(view.y,-south,north);
-    view.left=(W-w)/2+view.x;
-    view.top=(H-h)/2+view.y;
     const level=portrait?Math.max(2,H/baseHeight):1;
     const weight=ease(clamp((level-view.zoom)/(level-openingZoom),0,1));
-    view.top+=weight*(upper+lower-H)/2;
+    const overviewShift=weight*(upper+lower-H)/2;
+    if (pinned && (focusMove || view.zoom>1)) trackShip(progress,frame.cy,overviewShift);
+    // Applying the overview's pan lock mid-flight would first push an
+    // outlying ship away from the camera. Preserve a cancelled flight too.
+    if (!keepOffset && (!focusMove || room===1)) {
+      view.x=clamp(view.x,-edgeX,edgeX);
+      view.y=clamp(view.y,-south,north);
+    }
+    view.left=(W-w)/2+view.x;
+    view.top=(H-h)/2+view.y+overviewShift;
     ink.style.width = world.style.width = w+"px";
     ink.style.height = world.style.height = h+"px";
     const wasOpen=portals.active;
@@ -627,7 +676,7 @@
       // pass through the controls once they're too faint to use.
       for(const overlay of mapOverlays){
         overlay.style.opacity=1-overlayFade;
-        overlay.inert=overlayFade>.9;
+        overlay.inert=overlayFade>.9 || (overlay===card && card.classList.contains("departing"));
       }
       if(overlayFade>.9){
         if(selected && !pinned)dismiss();
