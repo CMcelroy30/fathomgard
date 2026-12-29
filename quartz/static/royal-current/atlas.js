@@ -407,6 +407,80 @@
   };
   roster.querySelector("[data-close]").onclick=closeRoster;
   byId("closeCard").onclick = dismiss;
+
+  // Trace both sides of a row of drops. Each narrowing neck meets the
+  // circles tangentially, so the brass rim stays continuous until it breaks.
+  const layerToggle=byId("layerToggle"), layerOptions=byId("layerOptions");
+  const layerFluid=byId("layerFluid"), drops=[...layerOptions.children].reverse();
+  const splitGap=54;
+  function dropOutline(centers) {
+    const r=23, arc=`A${r} ${r} 0 0 1 `;
+    function rim(row,side) {
+      let path="";
+      for(let i=1;i<row.length;i++) {
+        const x=row[i-1], next=row[i], gap=next-x;
+        const a=gap*.31, h=Math.sqrt(r*r-a*a);
+        const t=gap/splitGap, neck=r*(1-.6*t*t-.4*t**6);
+        const run=(gap/2-a)*.48, rise=run*a/h, mid=x+gap/2;
+        path+=arc+(x+a)+" "+(-side*h)+
+          `C${x+a+run} ${-side*(h-rise)} ${mid-run} ${-side*neck} ${mid} ${-side*neck}`+
+          `S${next-a-run} ${-side*(h-rise)} ${next-a} ${-side*h}`;
+      }
+      return path+arc+(row.at(-1)+side*r)+" 0";
+    }
+    let path="", row=[];
+    for(const [i,x] of centers.entries()) {
+      if(x!==centers[i-1])row.push(x);
+      if(i+1<centers.length && x-centers[i+1]<splitGap)continue;
+      path+="M"+(row[0]+r)+" 0"+rim(row,-1)+rim(row.reverse(),1)+"Z";
+      row=[];
+    }
+    return path;
+  }
+  let spread=0, layerFrame;
+  function drawDrops() {
+    const centers=[0];
+    drops.forEach((drop,i)=>{
+      // Each gap opens a beat after its neighbour and springs back a little.
+      const t=clamp((spread-i*.14)/.72,0,1);
+      const gap=t<.76 ? 63*ease(t/.76) : 63-3*ease((t-.76)/.24);
+      const x=centers[i]-gap;
+      centers.push(x);
+      drop.style.transform="translateX("+x/48*100+"%)";
+      drop.style.opacity=ease(clamp((gap-32)/24,0,1));
+      drop.classList.toggle("ready",gap>=splitGap);
+    });
+    layerFluid.setAttribute("d",dropOutline(centers));
+  }
+  function setLayerMenu(open) {
+    if(layerToggle.getAttribute("aria-expanded")===String(open))return;
+    layerToggle.setAttribute("aria-expanded",String(open));
+    layerToggle.title=open?"Close map layers":"Open map layers";
+    layerToggle.setAttribute("aria-label",layerToggle.title);
+    layerOptions.hidden=false;
+    layerOptions.inert=!open;
+    if(ships[0].pos)placeMarkers();
+    // Reverse in place, even if the button is pressed mid-split.
+    cancelAnimationFrame(layerFrame);
+    const target=Number(open);
+    let previous=performance.now();
+    function animate(now) {
+      // A slow chart redraw must not skip the entire separation.
+      const dt=clamp(now-previous,0,50);
+      previous=now;
+      spread=reduceMotion.matches ? target : clamp(spread+dt/(open?560:-410),0,1);
+      drawDrops();
+      if(spread!==target)layerFrame=requestAnimationFrame(animate);
+      else layerOptions.hidden=!open;
+    }
+    animate(previous);
+  }
+  layerToggle.onclick=()=>setLayerMenu(layerOptions.inert);
+  function closeOutsideLayers(event) {
+    if(!layerOptions.inert && !layerToggle.parentElement.contains(event.target))setLayerMenu(false);
+  }
+  document.addEventListener("pointerdown",closeOutsideLayers);
+  document.addEventListener("focusin",closeOutsideLayers);
   byId("current").onclick = () => {
     const hidden = sea.classList.toggle("no-current");
     byId("current").setAttribute("aria-pressed",String(!hidden));
@@ -693,6 +767,7 @@
         overlay.inert=overlayFade>.9 || (overlay===card && card.classList.contains("departing"));
       }
       if(overlayFade>.9){
+        setLayerMenu(false);
         if(selected && !pinned)dismiss();
         if(!roster.hidden)closeRoster();
       }
@@ -990,6 +1065,11 @@
       else zoomIn();
     }
     if (event.key==="Escape") {
+      if(!layerOptions.inert) {
+        setLayerMenu(false);
+        layerToggle.focus({preventScroll:true});
+        return;
+      }
       if((portals.active || zoomMotion?.flight?.enter) && !selected && !layers.active && roster.hidden) {
         const place=portals.active || zoomMotion.flight.place;
         flyPortal(place,false,place.bar.contains(document.activeElement));

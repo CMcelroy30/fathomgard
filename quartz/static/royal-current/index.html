@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fathomgard · World Map</title>
-  <link rel="stylesheet" href="atlas.css?v=shoals1">
+  <link rel="stylesheet" href="atlas.css?v=drops1">
   <script defer src="routes.js"></script>
   <script defer src="passage.js"></script>
   <script defer src="navigation.js"></script>
@@ -30,7 +30,7 @@
   <script defer src="red-sea.js?v=swell1"></script>
   <script defer src="fangs.js?v=ice1"></script>
   <script defer src="portals.js?v=dock3"></script>
-  <script defer src="atlas.js?v=sky4"></script>
+  <script defer src="atlas.js?v=drops1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -76,18 +76,40 @@
       </button>
       <h1><a href="../../" target="_blank" rel="noopener" title="Open the Fathomgard wiki" aria-label="Open the Fathomgard wiki in a new tab">Fathomgard</a></h1><span>World Map</span>
     </div>
-    <nav aria-label="Map options">
-      <button id="current" aria-pressed="false" title="Royal Current" aria-label="Royal Current">
-        <svg aria-hidden="true"><use href="#waves"/></svg>
+    <nav class="layer-menu" aria-label="Map layers">
+      <svg class="layer-fluid" viewBox="-204 -24 228 48" aria-hidden="true">
+        <defs>
+          <linearGradient id="layerGlass" x2="0" y2="1">
+            <stop stop-color="#234650"/>
+            <stop offset=".52" stop-color="#0b2630"/>
+            <stop offset="1" stop-color="#061821"/>
+          </linearGradient>
+          <linearGradient id="layerBrass" x2=".18" y2="1">
+            <stop stop-color="#ffe7af"/>
+            <stop offset=".46" stop-color="#c4a064"/>
+            <stop offset=".8" stop-color="#937340"/>
+            <stop offset="1" stop-color="#e3be7e"/>
+          </linearGradient>
+        </defs>
+        <path id="layerFluid" fill="url(#layerGlass)" stroke="url(#layerBrass)" stroke-width="1.4"
+          d="M-23 0A23 23 0 0 1 23 0A23 23 0 0 1 -23 0Z"/>
+      </svg>
+      <button type="button" id="layerToggle" title="Open map layers" aria-label="Open map layers" aria-expanded="false" aria-controls="layerOptions">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6H21"/><path d="M3 12H21"/><path d="M3 18H21"/></svg>
       </button>
-      <label title="Weather">
-        <input type="checkbox" id="showWeather" aria-label="Weather">
-        <svg aria-hidden="true"><use href="#rain"/></svg>
-      </label>
-      <label title="Fish">
-        <input type="checkbox" id="showFish" aria-label="Fish">
-        <svg aria-hidden="true"><use href="#shoal"/></svg>
-      </label>
+      <div id="layerOptions" hidden inert>
+        <button id="current" aria-pressed="false" title="Royal Current" aria-label="Royal Current">
+          <svg aria-hidden="true"><use href="#waves"/></svg>
+        </button>
+        <label title="Weather">
+          <input type="checkbox" id="showWeather" aria-label="Weather">
+          <svg aria-hidden="true"><use href="#rain"/></svg>
+        </label>
+        <label title="Fish migration">
+          <input type="checkbox" id="showFish" aria-label="Fish migration">
+          <svg aria-hidden="true"><use href="#shoal"/></svg>
+        </label>
+      </div>
     </nav>
   </header>
   <main>
